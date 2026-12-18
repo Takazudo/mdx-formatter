@@ -13,4 +13,4 @@ Updated by /dev-bump-zudo-deps on every sync — keep `pinned:` accurate.
 - pinned: a005fa70308a6393b8d6d7c6091d0e2a368c8726 (v17.0.2)
 - updated: 2026-12-18
 - sync: npm pack create-zudo-doc@<version>, copy the template files over the listed files, then re-apply notes
-- notes: both doc-route stubs carry the generator's docHistory patch (DocHistoryBoundary merged into createChromeLoader's host bindings, see create-zudo-doc dist/features/doc-history.js); global.css keeps the formatter playground tokens and .fp-* rules below the import chain; templates/base/scripts/check-links.js is intentionally not adopted (see doc/CLAUDE.md); doc/package.json dev scripts follow the scaffold (run-parallel, dev:sources)
+- notes: both doc-route stubs carry the generator's docHistory patch (DocHistoryBoundary merged into createChromeLoader's host bindings, see create-zudo-doc dist/features/doc-history.js); global.css keeps the formatter playground tokens and .fp-\* rules below the import chain; templates/base/scripts/check-links.js is intentionally not adopted (see doc/CLAUDE.md); doc/package.json dev scripts follow the scaffold (run-parallel, dev:sources)
