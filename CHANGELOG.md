@@ -6,6 +6,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Dated release entries mirror the per-version pages under
 `doc/src/content/docs/changelog/`.
 
+## [1.3.2] — 2026-12-18
+
+Formatter behavior is unchanged from 1.3.1.
+
+### Fixed
+
+- **Playground can retry a failed WASM load** (issue [#188](https://github.com/Takazudo/mdx-formatter/issues/188)) — after a failed glue-module import, the next Format click retries with a fresh module specifier, so a transient network failure no longer needs a page reload.
+
+### Changed
+
+- **Docs site upgrade** — the documentation site moved to zfb 9.2.0 / zudo-doc 17.0.2 and builds on Node 26. The generated Claude Code resource pages now live under `/docs/claude/` (`/docs/claude/instructions/`, `/docs/claude/skills/`); the old `/docs/claude-md/` and `/docs/claude-skills/` URLs are gone.
+
 ## [1.3.1] — 2026-11-13
 
 Formatter behavior is unchanged from 1.3.0.
