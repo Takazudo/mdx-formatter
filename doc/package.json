@@ -4,36 +4,36 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=24"
+    "node": ">=26.15.0"
   },
   "scripts": {
-    "dev": "run-p dev:zfb dev:history",
+    "dev": "run-parallel dev:zfb dev:history dev:sources",
     "build": "zfb build",
     "preview": "zfb preview",
     "check": "zfb check",
     "dev:zfb": "zfb dev",
     "dev:zfb:network": "zfb dev --host 0.0.0.0",
-    "dev:network": "run-p dev:zfb:network dev:history",
+    "dev:network": "run-parallel dev:zfb:network dev:history dev:sources",
     "dev:history": "doc-history-server --port 4322 --content-dir src/content/docs --locale ja:src/content/docs-ja",
     "setup:doc-skill": "bash scripts/setup-doc-skill.sh",
     "setup:doc-skill-silent": "bash scripts/setup-doc-skill.sh --silent",
     "setup:doc-skill:claude": "bash scripts/setup-doc-skill.sh --target claude",
     "setup:doc-skill:codex": "bash scripts/setup-doc-skill.sh --target codex",
-    "setup:doc-skill:both": "bash scripts/setup-doc-skill.sh --target both"
+    "setup:doc-skill:both": "bash scripts/setup-doc-skill.sh --target both",
+    "dev:sources": "zudo-doc sources watch"
   },
   "dependencies": {
-    "@takazudo/zfb": "6.0.1",
-    "@takazudo/zfb-runtime": "6.0.1",
-    "@takazudo/zfb-md-wasm": "6.0.1",
-    "@takazudo/zudo-doc": "^11.0.0",
+    "@takazudo/zfb": "9.2.0",
+    "@takazudo/zfb-runtime": "9.2.0",
+    "@takazudo/zfb-md-wasm": "9.2.0",
+    "@takazudo/zudo-doc": "^17.0.2",
     "zod": "^4.3.6",
     "diff": "^8.0.3",
-    "@takazudo/zudo-doc-history-server": "^11.0.0"
+    "@takazudo/zudo-doc-history-server": "^17.0.2"
   },
   "devDependencies": {
     "typescript": "^5.9.0",
     "@types/node": "^22.0.0",
-    "npm-run-all2": "^7.0.2",
     "wrangler": "4.120.0"
   }
 }
