@@ -42,17 +42,15 @@ export default defineConfig({
         banner: "unmaintained",
       },
     ],
-    claudeResources: {
-      claudeDir: "../.claude",
-      scanRoot: "..",
-    },
-    defaultLocaleOnlyPrefixes: [
-      "/docs/claude/",
-      "/docs/claude-md/",
-      "/docs/claude-skills/",
-      "/docs/claude-agents/",
-      "/docs/claude-commands/",
+    docSources: [
+      {
+        id: "claude",
+        preset: "claude-code",
+        root: "../.claude",
+        scanRoot: "..",
+      },
     ],
+    defaultLocaleOnlyPrefixes: ["/docs/claude/"],
     footer: {
       links: [
         {
