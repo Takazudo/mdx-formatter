@@ -6,6 +6,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Dated release entries mirror the per-version pages under
 `doc/src/content/docs/changelog/`.
 
+## [1.3.1] — 2026-11-13
+
+Formatter behavior is unchanged from 1.3.0.
+
+### Changed
+
+- **Releases are published through npm trusted publishing (OIDC) with provenance** — all five packages (the root package and the four platform binaries) are published by `release.yml` without an npm token, and a Cloud-safe release coordinator workflow tags the verified commit and starts the release.
+- **Docs site upgrade** — the documentation site moved to zfb 6 / zudo-doc 11 with zudo-react and zudo-wind, builds on Node 24, and audits wind utilities in CI. The playground keeps an emptied number field editable.
+
 ## [1.3.0] — 2026-09-25
 
 ### Changed

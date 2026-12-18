@@ -168,6 +168,7 @@ Rules:
 - Use today's date
 - Each entry: commit subject with the short hash in parentheses
 - The changelog category sorts `desc`, so the position formula puts newer versions on top
+- Also add a matching `## [{VERSION}] — {YYYY-MM-DD}` entry at the top of the root `CHANGELOG.md` (Keep a Changelog style), summarising the same changes
 
 When finalizing a leftover prerelease, analyze ALL commits since the last **stable** tag (skipping `-next.*` tags) so the changelog covers the whole prerelease line.
 
@@ -191,7 +192,7 @@ ONE commit containing everything (single revert = full rollback):
 
 ```bash
 git add package.json npm/*/package.json pnpm-lock.yaml
-git add doc/src/content/docs/changelog/v{VERSION}.mdx
+git add doc/src/content/docs/changelog/v{VERSION}.mdx CHANGELOG.md
 git commit -m "chore(release): Bump to v{VERSION}"
 ```
 

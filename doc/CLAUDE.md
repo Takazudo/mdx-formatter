@@ -1,10 +1,10 @@
 # mdx-formatter Documentation Site
 
-Documentation site built with [zudo-doc](https://github.com/zudolab/zudo-doc) 11.0.0 — a zfb-based documentation framework with MDX, zudo-wind utilities, and zudo-react islands. This project is intentionally minimal: one config file (`zfb.config.ts`) plus markdown content — layout, chrome, and islands all ship from `@takazudo/zudo-doc` in `node_modules`. Node.js >= 24 is required.
+Documentation site built with [zudo-doc](https://github.com/zudolab/zudo-doc) 17.0.2 — a zfb-based documentation framework with MDX, zudo-wind utilities, and zudo-react islands. This project is intentionally minimal: one config file (`zfb.config.ts`) plus markdown content — layout, chrome, and islands all ship from `@takazudo/zudo-doc` in `node_modules`. Node.js >= 26.15 is required.
 
 ## Tech Stack
 
-- **zfb 6.0.1** — documentation build framework (native Rolldown bundler; `ZFB_BUNDLER`, `ZFB_ROLLDOWN_PROTOTYPE` and `ZFB_ESBUILD_BIN` must stay unset)
+- **zfb 9.2.0** — documentation build framework (native Rolldown bundler; `ZFB_BUNDLER`, `ZFB_ROLLDOWN_PROTOTYPE` and `ZFB_ESBUILD_BIN` must stay unset)
 - **MDX** — content format, authored under `src/content/`
 - **zudo-wind** — zfb's own utility compiler (not Tailwind). The `zudoDoc()` preset declares the tokens, reset and breakpoints; `src/styles/global.css` declares `@layer zw-reset, zd-flow;`, imports the package CSS and keeps a `:root {}` token-override slot. There is no numeric spacing scale; run `pnpm exec zfb wind audit --project-root . --fail-on error` after class changes (CI runs it too)
 - **zudo-react** — zfb's component runtime for pages and islands: `class`, `on:click`, `signal()` / `computed()`, `<Show>`, `modelValue` / `modelChecked`. No Preact or React dependency
@@ -14,10 +14,11 @@ Documentation site built with [zudo-doc](https://github.com/zudolab/zudo-doc) 11
 
 ## Commands
 
-- `pnpm dev` — runs the zfb dev server (port 4321) and the doc-history API server (port 4322) concurrently via `run-p` (`pnpm dev:zfb` / `pnpm dev:history` individually)
+- `pnpm dev` — runs the zfb dev server (port 4321), the doc-history API server (port 4322) and the doc-sources watcher concurrently via zudo-doc's `run-parallel` (`pnpm dev:zfb` / `pnpm dev:history` / `pnpm dev:sources` individually)
+- `pnpm dev:sources` — runs `zudo-doc sources watch`, which regenerates the Claude resource pages from `../.claude` and the CLAUDE.md files while you edit them
 - `pnpm dev:network` — same, but zfb binds `--host 0.0.0.0` for LAN access (`pnpm dev:zfb:network` individually); the doc-history server stays loopback-only and LAN clients reach it through zfb's `/doc-history/*` dev proxy
 - **Trusted networks only:** this also serves your git doc-history — including UNPUBLISHED local commits — to anyone on the LAN via the `/doc-history/*` proxy
-- `run-p` swallows trailing args, so other zfb flags don't forward through `pnpm dev` — pass them directly instead: `pnpm run dev:zfb -- <flags>`
+- `run-parallel` rejects trailing args with an error, so other zfb flags don't forward through `pnpm dev` — pass them directly instead: `pnpm run dev:zfb -- <flags>`
 - `pnpm build` — runs `zfb build` for a static HTML export to `dist/`
 - `pnpm check` — runs `zfb check` for type and content checking
 - `pnpm preview` — runs `zfb preview` to serve the built `dist/`
@@ -84,11 +85,11 @@ Admonitions (above), tabbed content (`<Tabs>` / `<TabItem>`, `<CodeGroup>`), and
 - English (default): `/docs/...` — content in `src/content/docs/`
 - Japanese: `/ja/docs/...` — content in `src/content/docs-ja/`
 - Japanese docs should mirror the English directory structure
-- Both `pages/docs/[[...slug]].tsx` and `pages/[locale]/docs/[[...slug]].tsx` are self-contained doc-route stubs from the create-zudo-doc 11 templates, kept for explicit host route ownership. They read the project bindings through `virtual:zudo-doc-chrome-bindings` (which also lets zfb's island scanner reach `FormatterPlayground`) and merge `DocHistoryBoundary` for the history control. Don't delete them.
+- Both `pages/docs/[[...slug]].tsx` and `pages/[locale]/docs/[[...slug]].tsx` are self-contained doc-route stubs from the create-zudo-doc 17 templates (`createChromeLoader` + `getStaticProps`), kept for explicit host route ownership. They read the project bindings through `virtual:zudo-doc-chrome-bindings` (which also lets zfb's island scanner reach `FormatterPlayground`) and merge `DocHistoryBoundary` for the history control. Don't delete them.
 
 ## Enabled Features
 
-- **claudeResources** — Auto-generated docs for Claude Code resources
+- **docSources** — Auto-generated docs for Claude Code resources (`claude-code` preset over `../.claude` and the repo's CLAUDE.md files, mounted at `/docs/claude/`)
 - **sidebarResizer** — Draggable sidebar width
 - **sidebarToggle** — Show/hide desktop sidebar
 - **versioning** — Multi-version documentation support
@@ -96,4 +97,4 @@ Admonitions (above), tabbed content (`<Tabs>` / `<TabItem>`, `<CodeGroup>`), and
 - **llmsTxt** — Generates llms.txt for LLM consumption
 - **changelog** — Changelog page at `/docs/changelog`
 
-Claude resource docs stay in the default locale: `defaultLocaleOnlyPrefixes` includes both `/docs/claude/` and the resource subsection prefixes because zudo-doc 5.15+ localizes resource overview indexes by default.
+Claude resource docs stay in the default locale: `defaultLocaleOnlyPrefixes` is the single `/docs/claude/` prefix, which covers every page the `claude` doc source generates.

@@ -5,7 +5,7 @@ inputs:
   node-version:
     description: 'Node.js version to use'
     required: false
-    default: '24'
+    default: '26'
   working-directory:
     description: 'Working directory containing the zfb documentation project'
     required: false

@@ -57,6 +57,7 @@ interface WasmModule {
 }
 
 let wasmPromise: Promise<WasmModule> | null = null;
+let wasmLoadFailures = 0;
 
 function loadWasm(): Promise<WasmModule> {
   if (wasmPromise) return wasmPromise;
@@ -64,7 +65,10 @@ function loadWasm(): Promise<WasmModule> {
     // Both files are copied into public/wasm by build:wasm:doc. Keep the
     // deployment base explicit: unlike HTML URLs, runtime import()/fetch URLs
     // are not passed through zfb's base-path rewriter.
-    const wasmJsUrl = `${DOC_BASE}wasm/mdx_formatter_wasm.js`;
+    // Browsers cache a failed module record per URL, so a retry needs a new
+    // specifier or import() keeps rejecting until the page is reloaded.
+    const retryQuery = wasmLoadFailures > 0 ? `?retry=${wasmLoadFailures}` : '';
+    const wasmJsUrl = `${DOC_BASE}wasm/mdx_formatter_wasm.js${retryQuery}`;
     const mod = (await import(/* @vite-ignore */ wasmJsUrl)) as WasmModule;
     await mod.default({
       module_or_path: `${DOC_BASE}wasm/mdx_formatter_wasm_bg.wasm`,
@@ -73,6 +77,7 @@ function loadWasm(): Promise<WasmModule> {
   })().catch((error: unknown) => {
     // Allow a later click to recover from a transient asset/network failure.
     wasmPromise = null;
+    wasmLoadFailures += 1;
     throw error;
   });
   return wasmPromise;
