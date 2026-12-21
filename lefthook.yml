@@ -20,5 +20,5 @@ pre-commit:
       glob: 'doc/src/**/*.{ts,tsx,js,jsx,css}'
       run: pnpm exec prettier --write {staged_files} && git add {staged_files}
     format-doc-mdx:
-      glob: 'doc/src/content/docs/**/*.{md,mdx}'
+      glob: 'doc/src/content/**/*.{md,mdx}'
       run: pnpm exec tsx src/cli.ts --write {staged_files} && git add {staged_files}

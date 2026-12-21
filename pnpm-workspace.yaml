@@ -10,3 +10,18 @@ packages:
 # pnpm 11 defaults minimumReleaseAge to 1440min; its exclude matcher can't match
 # this workspace's peer-nested lockfile keys, so disable the gate outright.
 minimumReleaseAge: 0
+overrides:
+  '@humanfs/node@<0.16.8': '>=0.16.8'
+  'brace-expansion@<1.1.21': '>=1.1.21'
+  'cross-spawn@>=7.0.0 <7.1.1': 7.1.2
+  'esbuild@>=0.27.3 <0.28.1': '>=0.28.1'
+  'flatted@<=3.4.1': '>=3.4.2'
+  'hono@<4.13.16': '>=4.13.16'
+  'nanoid@<3.3.18': '>=3.3.18'
+  'picomatch@>=4.0.0 <4.0.4': '>=4.0.4'
+  'postcss@<=8.5.22': '>=8.5.23'
+  'rollup@>=4.0.0 <4.59.0': '>=4.59.0'
+  'semver@>=7.0.0 <7.8.6': '>=7.8.6'
+  'source-map-js@>=1.0.0 <1.2.2': '>=1.2.2'
+  'terser@>=5.0.0 <5.51.3': '>=5.51.3'
+  vite: 7.3.8
