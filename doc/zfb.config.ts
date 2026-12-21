@@ -12,6 +12,12 @@ export default defineConfig({
     githubUrl: "https://github.com/Takazudo/mdx-formatter",
     entryDocSlug: "overview",
     logo: "/img/logo.svg",
+    favicon: {
+      svg: "/favicon.svg",
+      ico: "/favicon.ico",
+      png32: "/favicon-32x32.png",
+      png16: "/favicon-16x16.png",
+    },
     locales: {
       ja: {
         label: "JA",
@@ -21,9 +27,9 @@ export default defineConfig({
     metaTags: {
       description: true,
       keywords: "mdx, md, fromatter, markdown, Node.js, Rust",
-      ogImage: "/img/ogp.png",
+      ogImage: "/img/social-card.png",
       ogSiteName: true,
-      twitterCard: "summary",
+      twitterCard: "summary_large_image",
       twitterCreator: "@Takazudo",
     },
     llmsTxt: true,

@@ -1,4 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
-  <rect width="32" height="32" rx="6" fill="#7c3aed"/>
-  <text x="16" y="23" font-family="system-ui,sans-serif" font-size="20" font-weight="700" fill="white" text-anchor="middle">Z</text>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><style>path{fill:#111111}@media (prefers-color-scheme: dark){path{fill:#ffffff}}</style><path d="M28 14L4 50L28 86H42L18 50L42 14Z M72 14L96 50L72 86H58L82 50L58 14Z M38 28H62V38H38Z M32 45H68V55H32Z M41 62H59V72H41Z"/></svg>
