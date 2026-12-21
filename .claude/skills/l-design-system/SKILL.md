@@ -12,7 +12,7 @@ description: >-
 
 # Doc Site Design System
 
-The site runs zudo-doc 17 on zfb 9. Utilities are compiled by **zudo-wind** (zfb's own utility compiler, not Tailwind) from the tokens the `zudoDoc()` preset declares; components use **zudo-react** (`class`, `on:click`, signals). The site follows zudo-doc's default theme pack, **Graphite** (`<html data-theme-pack="graphite">`). There is no numeric spacing scale: `py-0.5`, `w-14`, `h-3`, `text-sm` and similar Tailwind defaults do not exist and fail `zfb wind audit` (ZW006). Use the named tokens below, an arbitrary value only for one-off geometry (`min-h-[32rem]`), or a small host-prefixed class in `doc/src/styles/global.css`.
+The site runs zudo-doc 19 on zfb 10. Utilities are compiled by **zudo-wind** (zfb's own utility compiler, not Tailwind) from the tokens the `zudoDoc()` preset declares; components use **zudo-react** (`class`, `on:click`, signals). The site follows zudo-doc's default theme pack, **Graphite** (`<html data-theme-pack="graphite">`). There is no numeric spacing scale: `py-0.5`, `w-14`, `h-3`, `text-sm` and similar Tailwind defaults do not exist and fail `zfb wind audit` (ZW006). Use the named tokens below, an arbitrary value only for one-off geometry (`min-h-[32rem]`), or a small host-prefixed class in `doc/src/styles/global.css`.
 
 Check every class change with `pnpm exec zfb wind audit --project-root . --fail-on error` in `doc/` (CI runs it too), and resolve a single candidate with `pnpm exec zfb wind explain --project-root . -- <class>`.
 
