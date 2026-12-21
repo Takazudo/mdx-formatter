@@ -6,6 +6,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Dated release entries mirror the per-version pages under
 `doc/src/content/docs/changelog/`.
 
+## [1.3.3] — 2026-12-21
+
+Formatter behavior is unchanged from 1.3.2.
+
+### Changed
+
+- **Runtime dependency ranges** — `glob` moved to `^14.0.9`, `ignore` to `^7.0.18`, and `js-yaml` to `^4.3.3`.
+- **Docs site upgrade** — the documentation site moved to zfb 10.0.1 / zudo-doc 19.1.1. Authored `.md` / `.mdx` pages are now checked with this repository's own formatter.
+
 ## [1.3.2] — 2026-12-18
 
 Formatter behavior is unchanged from 1.3.1.
