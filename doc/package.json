@@ -23,13 +23,13 @@
     "dev:sources": "zudo-doc sources watch"
   },
   "dependencies": {
-    "@takazudo/zfb": "10.0.1",
-    "@takazudo/zfb-runtime": "10.0.1",
-    "@takazudo/zfb-md-wasm": "10.0.1",
-    "@takazudo/zudo-doc": "^19.1.1",
+    "@takazudo/zfb": "10.1.0",
+    "@takazudo/zfb-runtime": "10.1.0",
+    "@takazudo/zfb-md-wasm": "10.1.0",
+    "@takazudo/zudo-doc": "^19.2.0",
     "zod": "^4.6.7",
     "diff": "^9.0.0",
-    "@takazudo/zudo-doc-history-server": "^19.1.1"
+    "@takazudo/zudo-doc-history-server": "^19.2.0"
   },
   "devDependencies": {
     "typescript": "^7.1.2",

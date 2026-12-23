@@ -1,10 +1,10 @@
 # mdx-formatter Documentation Site
 
-Documentation site built with [zudo-doc](https://github.com/zudolab/zudo-doc) 19.1.1 — a zfb-based documentation framework with MDX, zudo-wind utilities, and zudo-react islands. This project is intentionally minimal: one config file (`zfb.config.ts`) plus markdown content — layout, chrome, and islands all ship from `@takazudo/zudo-doc` in `node_modules`. Node.js >= 26.15 is required.
+Documentation site built with [zudo-doc](https://github.com/zudolab/zudo-doc) 19.2.0 — a zfb-based documentation framework with MDX, zudo-wind utilities, and zudo-react islands. This project is intentionally minimal: one config file (`zfb.config.ts`) plus markdown content — layout, chrome, and islands all ship from `@takazudo/zudo-doc` in `node_modules`. Node.js >= 26.15 is required.
 
 ## Tech Stack
 
-- **zfb 10.0.1** — documentation build framework (native Rolldown bundler; `ZFB_BUNDLER`, `ZFB_ROLLDOWN_PROTOTYPE` and `ZFB_ESBUILD_BIN` must stay unset)
+- **zfb 10.1.0** — documentation build framework (native Rolldown bundler; `ZFB_BUNDLER`, `ZFB_ROLLDOWN_PROTOTYPE` and `ZFB_ESBUILD_BIN` must stay unset)
 - **MDX** — content format, authored under `src/content/`
 - **zudo-wind** — zfb's own utility compiler (not Tailwind). The `zudoDoc()` preset declares the tokens, reset and breakpoints; `src/styles/global.css` declares `@layer zw-reset, zd-flow;`, imports the package CSS and keeps a `:root {}` token-override slot. There is no numeric spacing scale; run `pnpm exec zfb wind audit --project-root . --fail-on error` after class changes (CI runs it too)
 - **zudo-react** — zfb's component runtime for pages and islands: `class`, `on:click`, `signal()` / `computed()`, `<Show>`, `modelValue` / `modelChecked`. No Preact or React dependency

@@ -11,7 +11,7 @@ AST-based markdown and MDX formatter powered by a Rust engine (via napi-rs). Pub
 - **Test framework**: vitest
 - **Linting**: ESLint (flat config) + Prettier + lefthook (pre-commit hooks)
 - **Build**: `tsc` (output to `dist/`)
-- **Doc site**: zudo-doc 19.1.1 / zfb 10.0.1 with zudo-react, zudo-wind and the default Graphite theme pack (workspace in `doc/`; Node.js >= 26.15)
+- **Doc site**: zudo-doc 19.2.0 / zfb 10.1.0 with zudo-react, zudo-wind and the default Graphite theme pack (workspace in `doc/`; Node.js >= 26.15)
 - **Rust implementation**: Production-ready Rust engine in `crates/` (markdown-rs + napi-rs + WASM)
 
 ## Commands
