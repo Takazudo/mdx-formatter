@@ -1,0 +1,20 @@
+---
+title: v1.3.4
+sidebar_position: 1304
+---
+
+# v1.3.4
+
+Released: 2026-12-23
+
+The formatter behavior is unchanged from v1.3.3. The native binaries are rebuilt with patched Rust dependencies.
+
+## Bug Fixes
+
+- Update the bundled `serde_json` to 1.0.157, which fixes RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659, and refresh the other Rust dependencies (c26dfb6)
+
+## Other Changes
+
+- Remove `js-yaml` from the runtime dependencies; the published code did not use it (af4a78a)
+- [misc] Pin Node.js and pnpm with mise and move development to pnpm 12 (af4a78a)
+- [doc] Replace placeholder OGP and default favicon (7e2e9a0)

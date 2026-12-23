@@ -6,6 +6,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Dated release entries mirror the per-version pages under
 `doc/src/content/docs/changelog/`.
 
+## [1.3.4] — 2026-12-23
+
+Formatter behavior is unchanged from 1.3.3.
+
+### Security
+
+- **Patched Rust dependencies in the native binaries** — `serde_json` 1.0.157 fixes RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659.
+
+### Changed
+
+- **Smaller runtime dependency set** — `js-yaml` is no longer installed with the package; the published code did not use it.
+
 ## [1.3.3] — 2026-12-21
 
 Formatter behavior is unchanged from 1.3.2.
