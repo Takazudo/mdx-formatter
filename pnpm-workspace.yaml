@@ -10,6 +10,16 @@ packages:
 # pnpm 11 defaults minimumReleaseAge to 1440min; its exclude matcher can't match
 # this workspace's peer-nested lockfile keys, so disable the gate outright.
 minimumReleaseAge: 0
+
+# pnpm 12 reads this from here, not from .npmrc.
+trustPolicyExclude:
+  - undici-types@6.21.0
+
+allowBuilds:
+  esbuild: true
+  lefthook: true
+  workerd: true
+
 overrides:
   '@humanfs/node@<0.16.8': '>=0.16.8'
   'brace-expansion@<1.1.21': '>=1.1.21'
