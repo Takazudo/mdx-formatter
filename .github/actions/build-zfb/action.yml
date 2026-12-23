@@ -2,10 +2,6 @@ name: 'Build zfb Documentation Site'
 description: 'Set up the workspace and build the zudo-doc site with zfb'
 
 inputs:
-  node-version:
-    description: 'Node.js version to use'
-    required: false
-    default: '26'
   working-directory:
     description: 'Working directory containing the zfb documentation project'
     required: false
@@ -14,15 +10,8 @@ inputs:
 runs:
   using: 'composite'
   steps:
-    # pnpm version comes from the root package.json "packageManager" field.
-    - name: Setup pnpm
-      uses: pnpm/action-setup@v4
-
-    - name: Setup Node.js
-      uses: actions/setup-node@v4
-      with:
-        node-version: ${{ inputs.node-version }}
-        cache: 'pnpm'
+    - name: Set up Node.js and pnpm from mise.toml
+      uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
 
     - name: Setup Rust toolchain
       uses: dtolnay/rust-toolchain@stable

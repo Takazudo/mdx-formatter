@@ -152,8 +152,10 @@ jobs:
           persist-credentials: false
       - name: Verify the five packages are in lockstep (no rewrite)
         run: node scripts/sync-napi-versions.mjs --check
-      # pnpm comes from package.json "packageManager"; its pack rewrites workspace:X.Y.Z.
-      - uses: pnpm/action-setup@v4
+      # pnpm comes from mise.toml; its pack rewrites workspace:X.Y.Z.
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          install_args: pnpm
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_RELEASE_VERSION }}

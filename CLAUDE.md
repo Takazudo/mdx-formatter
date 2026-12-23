@@ -7,6 +7,7 @@ AST-based markdown and MDX formatter powered by a Rust engine (via napi-rs). Pub
 - **Language**: TypeScript (strict mode, ES2022 target, Node16 module resolution)
 - **Runtime**: Node.js >= 18
 - **Package manager**: pnpm
+- **Tool versions**: `mise.toml` pins Node.js and pnpm for local work and CI (`mise install`); keep `packageManager` aligned. pnpm settings live in `pnpm-workspace.yaml`, not `.npmrc`. CI still tests the published runtime on Node 18/20/22
 - **Test framework**: vitest
 - **Linting**: ESLint (flat config) + Prettier + lefthook (pre-commit hooks)
 - **Build**: `tsc` (output to `dist/`)

@@ -26,7 +26,6 @@ jobs:
       - name: Build zfb documentation site
         uses: ./.github/actions/build-zfb
         with:
-          node-version: '26'
           working-directory: 'doc'
 
       - name: Upload build artifacts

@@ -1,0 +1,5 @@
+# Single source of truth for local and CI tool versions.
+# package.json "packageManager" and doc/package.json "engines.node" stay aligned with these pins.
+[tools]
+node = "26.15.0"
+pnpm = "12.29.0"
