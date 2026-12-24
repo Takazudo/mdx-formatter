@@ -17,7 +17,6 @@ Tests use vitest with `globals: true` (no need to import `describe`/`it`/`expect
 - `idempotency.test.ts` — Single-pass stability and convergence tests
 - `load-config.test.ts` — Config file loading and merging
 - `rust-formatter.test.ts` — Additional Rust engine tests
-- `rust-passthrough.test.ts` — Formatting behavior validation (85 tests)
 
 ## Patterns
 

@@ -18,15 +18,13 @@ Run `pnpm b4push` from the project root. This executes `scripts/run-b4push.sh` a
 2. Build the current native formatter binary
 3. TypeScript build - Compile to dist/
 4. Unit tests - `pnpm test`
-5. Native formatter tests - `pnpm test:rust`
-6. Native passthrough tests - `pnpm test:rust-passthrough`
-7. Build the playground WASM package and copy it into the doc site
-8. Doc quality checks - TypeScript + ESLint + Prettier
-9. Doc site build - Production build with zfb
+5. Build the playground WASM package and copy it into the doc site
+6. Doc quality checks - TypeScript + ESLint + Prettier
+7. Doc site build - Production build with zfb
 
 The native formatter build, doc WASM build, and doc site build use the machine-wide heavy guard. Type checks, lint, formatting, and Vitest suites run without queueing.
 
-The root test suites run only after the native build succeeds. Doc checks and the doc site build run only after the playground WASM build succeeds, so stale artifacts are never used when preparation fails.
+The unit tests run only after the native build succeeds. Doc checks and the doc site build run only after the playground WASM build succeeds, so stale artifacts are never used when preparation fails.
 
 ## On failure
 
