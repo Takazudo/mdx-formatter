@@ -1,0 +1,36 @@
+---
+title: v2.0.0
+sidebar_position: 2000
+---
+
+# v2.0.0
+
+Released: 2026-12-24
+
+This release adds Linux on ARM and a current WASM package, leaves more code untouched, and removes options that never had an effect.
+
+## Breaking Changes
+
+- **Node.js 22.12 or later is required.** On Node.js 18 or 20, update Node.js or stay on 1.4.0 (ebb8ca2)
+- **Options without any effect are removed.** Delete these keys from your config: `autoDetectIndent`, `preserveAdmonitions`, `formatMultiLineJsx.indentType`, `indentJsxContent.indentType`, `formatHtmlBlocksInMdx.formatterConfig.parser`, `formatHtmlBlocksInMdx.formatterConfig.useTabs`, `formatYamlFrontmatter.lineWidth` and `formatYamlFrontmatter.noCompatMode`. The CLI prints a warning for each one it finds. The TypeScript types no longer accept them (7dd38ca)
+- **A config value of the wrong type is now an error.** For example, `"formatMultiLineJsx": false` and `"exclude": "drafts/**"` used to be ignored. Write `"formatMultiLineJsx": { "enabled": false }` and `"exclude": ["drafts/**"]`. The CLI names the option and exits 1 before touching any file, and the API throws (7dd38ca)
+- **Rust: the config file functions and the CLI crate are removed.** `load_config`, `load_full_config`, `load_full_config_from`, `load_exclude_patterns` and `FullConfig` are gone from `mdx-formatter-core`. Read the file yourself and pass its JSON to `from_public_json`. `from_public_json` and `from_partial_json` now return a `Result` (7dd38ca, ef439a4)
+
+## Features
+
+- Support Linux on arm64 with glibc (153bcfc)
+- Release `@takazudo/mdx-formatter-wasm` together with this package, with the same version and the same rules. The last version on npm was 1.0.0. Its `format()` throws on invalid settings (153bcfc)
+
+## Bug Fixes
+
+- Code blocks keep their blank lines. Several blank lines in a row inside a fenced code block were reduced to one (7dd38ca)
+- HTML blocks that contain code are left as written. New indentation used to change code blocks, multi-line `<pre>` and `<textarea>` elements and multi-line template literals inside them ([#218](https://github.com/Takazudo/mdx-formatter/issues/218), f5ab382)
+- Code fences inside list items are recognized, so their content is no longer treated as text ([#218](https://github.com/Takazudo/mdx-formatter/issues/218), f5ab382)
+- On Linux with musl, the error says that the platform is unsupported instead of asking to reinstall (153bcfc)
+
+The first three fixes can change the output for existing files.
+
+## Other Changes
+
+- [misc] Update the dependencies that needed a newer Node.js: chalk 6, commander 15 and glob 15 (ebb8ca2)
+- [doc] Remove the archived 0.x documentation (44095dd)

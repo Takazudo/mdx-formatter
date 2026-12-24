@@ -1,10 +1,12 @@
 # Releasing the npm packages
 
-Seven packages share one version: `@takazudo/mdx-formatter`, its five platform packages and `@takazudo/mdx-formatter-wasm`, the browser build, which users install directly and which is never a dependency of the root. `package-list.mjs` is the one list that the scripts read. All of them publish from `.github/workflows/release.yml` through npm trusted publishing (GitHub OIDC). The publish and repair jobs refuse `NPM_TOKEN`, `NODE_AUTH_TOKEN` and npmrc tokens instead of falling back to them. The only exception to "no npm token" is the one-off [ARM bootstrap](#one-off-first-version-of-the-arm-package).
+Seven packages share one version: `@takazudo/mdx-formatter`, its five platform packages and `@takazudo/mdx-formatter-wasm`, the browser build, which users install directly and which is never a dependency of the root. `package-list.mjs` is the one list that the scripts read. All of them publish from `.github/workflows/release.yml` through npm trusted publishing (GitHub OIDC). No npm token is used anywhere: the publish and repair jobs refuse `NPM_TOKEN`, `NODE_AUTH_TOKEN` and npmrc tokens instead of falling back to them.
+
+`/l-make-release` is the entry point for Claude Code and Codex, locally and in the cloud. `.codex/skills/l-make-release` is a link to the same file.
 
 Stable versions only. Every release publishes under `latest` and then moves `next` to the same version on every package; `next` is never deleted.
 
-## Normal path (Claude Code Cloud or anywhere without tag rights)
+## Normal path (Claude Code Cloud, Codex Cloud or anywhere without tag rights)
 
 1. **Release PR.** Bump with `/l-make-release` (version, `pnpm sync:napi-versions`, lockfile, changelog page) on a branch, open a PR, let CI pass, and merge it to `main`.
 2. **Freeze the candidate.** Wait for `ci.yml`'s push run on `main` to be green for the merge commit. That full 40-character SHA is the candidate. Do not swap it later for a newer `main`.
@@ -22,7 +24,7 @@ Stable versions only. Every release publishes under `latest` and then moves `nex
 
 ### How to dispatch the coordinator
 
-- **Claude Code Cloud:** the GitHub MCP tool `actions_run_trigger` with `method: run_workflow`, `workflow_id: release-coordinator.yml`, `ref: main`, `inputs: { version, sha, dry_run }`. Read the result back with `actions_list` (`list_workflow_runs` for `release-coordinator.yml`, then `release.yml` filtered by branch `v<version>`) and match runs by title, SHA, run id and attempt. Where that tool is missing, `gh api -X POST repos/Takazudo/mdx-formatter/actions/workflows/release-coordinator.yml/dispatches` with the same inputs works. Its git proxy may refuse tag pushes; this route does not need them.
+- **Claude Code Cloud and Codex Cloud:** the GitHub MCP tool `actions_run_trigger` with `method: run_workflow`, `workflow_id: release-coordinator.yml`, `ref: main`, `inputs: { version, sha, dry_run }`. Read the result back with `actions_list` (`list_workflow_runs` for `release-coordinator.yml`, then `release.yml` filtered by branch `v<version>`) and match runs by title, SHA, run id and attempt. Where that tool is missing, `gh api -X POST repos/Takazudo/mdx-formatter/actions/workflows/release-coordinator.yml/dispatches` with the same inputs works. A cloud git proxy may refuse tag pushes; this route does not need them.
 - **Actions UI (fallback):** Actions → _Release coordinator_ → _Run workflow_ → branch `main`, fill `version` and `sha`.
 - **Local with `gh`:** `gh workflow run release-coordinator.yml --ref main -f version=<v> -f sha=<sha> -f dry_run=true`.
 
@@ -79,13 +81,18 @@ npm states a new configuration expires unless its first successful publish happe
 
 After a real OIDC release has succeeded, the owner may switch Settings → Publishing access to "Require two-factor authentication and disallow tokens", then delete the repository secret `NPM_TOKEN` and revoke the shared npm token. Those are separate operations; none is needed to release.
 
-A trusted publisher can only be added to a package that exists, so a new package needs a first version from somewhere else. Until it exists, the gate stops with "HTTP 404" for it: a missing package is "unknown", never "not published". A first version older than the root's and a missing `next` tag are fine.
+## Adding a new package
 
-## One-off: first version of the ARM package
+A trusted publisher can only be added to a package that exists, so the owner first reserves the name on npm, once:
 
-`bootstrap-arm-package.yml` uploads version 0.0.1 of `@takazudo/mdx-formatter-linux-arm64-gnu` to npm's staging area, once, before 2.0.0. An owner then approves it on npmjs.com and adds the release publisher.
+1. Add the package to `package-list.mjs` and to everything that `CLAUDE.md` names beside it, and merge a version bump that is ready for release.
+2. The owner publishes version `0.0.1` with the dist-tag `latest` from their own machine, with an npm login and two-factor authentication. It holds only `package.json` (name, version, description, license, repository) and a README that says that the name is reserved. It holds no binary, so it can never be mistaken for a release.
+3. The owner adds the release publisher from the table above.
+4. Release with `/l-make-release` within two days, before the publisher expires. This replaces the reservation under `latest` and adds `next`.
 
-This is a deliberate, one-time exception to "no npm token". The token (repository secret `NPM_STAGE_TOKEN`) can stage but not publish, expires within days, and is visible only to the step that stages. If staging fails, report the npm message and stop; do not use a token with more rights. Delete the workflow, the secret and the token after the 2.0.0 release.
+This is the only npm publish outside `release.yml`. Agents never do it on their own, and an existing package never needs it.
+
+Until step 2 is done, the gate stops with "HTTP 404" for the package: a missing package is "unknown", never "not published". A version older than the root's and a missing `next` tag are fine.
 
 ## Historical stable-only `latest` repair
 

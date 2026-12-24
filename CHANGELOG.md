@@ -6,6 +6,26 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Dated release entries mirror the per-version pages under
 `doc/src/content/docs/changelog/`.
 
+## [2.0.0] — 2026-12-24
+
+### Breaking
+
+- **Node.js 22.12 or later is required.**
+- **Options without any effect are removed** — delete `autoDetectIndent`, `preserveAdmonitions`, `formatMultiLineJsx.indentType`, `indentJsxContent.indentType`, `formatHtmlBlocksInMdx.formatterConfig.parser`, `formatHtmlBlocksInMdx.formatterConfig.useTabs`, `formatYamlFrontmatter.lineWidth` and `formatYamlFrontmatter.noCompatMode` from your config. The CLI warns about each one it finds.
+- **A config value of the wrong type is now an error** — for example `"formatMultiLineJsx": false` or `"exclude": "drafts/**"`. Write `{ "enabled": false }` and `["drafts/**"]`.
+- **Rust: the config file functions and the CLI crate are removed** — `load_config`, `load_full_config`, `load_full_config_from`, `load_exclude_patterns` and `FullConfig` are gone; use `from_public_json`, which now returns a `Result`, as does `from_partial_json`.
+
+### Added
+
+- **Linux on arm64** (glibc).
+- **`@takazudo/mdx-formatter-wasm`** is released together with this package and has the same version.
+
+### Fixed
+
+- **Code blocks** keep their blank lines.
+- **HTML blocks that contain code** are left as written, and code fences inside list items are recognized (#218).
+- **Linux with musl** is reported as unsupported instead of asking to reinstall.
+
 ## [1.4.0] — 2026-12-24
 
 ### Changed
