@@ -23,10 +23,10 @@ export const formatterSettings: FormatterSettings = {
     preserveTemplateLiteralIndent: true,
   },
 
-  // Rule 3: Format all HTML blocks within MDX using Prettier
+  // Rule 3: Format all HTML blocks within MDX
   formatHtmlBlocksInMdx: {
     enabled: true,
-    description: 'Format all HTML blocks within MDX using Prettier',
+    description: 'Format all HTML blocks within MDX',
     formatterConfig: {
       parser: 'html',
       tabWidth: 2,
