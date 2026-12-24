@@ -4,11 +4,7 @@ description: How the formatter preserves Docusaurus admonition syntax
 sidebar_position: 9
 ---
 
-The formatter preserves [Docusaurus admonition](https://docusaurus.io/docs/markdown-features/admonitions) syntax (`:::note`, `:::tip`, `:::warning`, etc.) intact during formatting. This is controlled by the [preserveAdmonitions](../options/preserve-admonitions) option.
-
-Without this feature, the `:::` syntax would be parsed as regular text and potentially broken by the formatter.
-
-Admonition syntax is preserved as-is. The formatter does not modify content inside admonitions. This works because the formatter's line-based approach does not modify content it does not specifically target.
+The formatter preserves [Docusaurus admonition](https://docusaurus.io/docs/markdown-features/admonitions) syntax (`:::note`, `:::tip`, `:::warning`, etc.) intact during formatting.
 
 ## Rules
 

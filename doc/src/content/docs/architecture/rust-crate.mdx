@@ -1,7 +1,7 @@
 ---
 title: Rust Crate
 description: Using mdx-formatter-core as a Rust library
-sidebar_position: 3
+sidebar_position: 2
 ---
 
 # Rust Crate
@@ -32,7 +32,7 @@ let formatted = format(content, &settings);
 // formatted == "# Hello\n\nSome text"
 ```
 
-The `format` function runs a convergence loop (up to 3 iterations) to ensure idempotent output. It returns the formatted string directly -- no `Result` wrapping, no async.
+The `format` function returns the formatted string directly -- no `Result` wrapping, no async.
 
 ## FormatterSettings
 
@@ -60,9 +60,9 @@ let formatted = mdx_formatter_core::format(content, &settings);
 | `indent_jsx_content` | `IndentJsxContentSetting` | disabled | Indent JSX content |
 | `add_empty_lines_in_block_jsx` | `AddEmptyLinesInBlockJsxSetting` | enabled | Empty lines in block JSX |
 | `format_yaml_frontmatter` | `FormatYamlFrontmatterSetting` | enabled | Format YAML frontmatter |
-| `preserve_admonitions` | `PreserveAdmonitionsSetting` | enabled | Preserve Docusaurus admonitions |
+| `preserve_admonitions` | `PreserveAdmonitionsSetting` | enabled | No effect; admonitions are always preserved |
 | `error_handling` | `ErrorHandlingSetting` | off | Throw on parse errors |
-| `auto_detect_indent` | `AutoDetectIndentSetting` | disabled | Auto-detect indentation |
+| `auto_detect_indent` | `AutoDetectIndentSetting` | disabled | No effect |
 
 ### Loading from JSON
 
@@ -79,8 +79,6 @@ let settings = FormatterSettings::from_partial_json(&json);
 ```
 
 JSON field names use camelCase (matching the TypeScript/config file convention), while Rust struct fields use snake_case.
-
-All 10 settings fields are supported via serde deserialization with camelCase JSON keys.
 
 ## Public Exports
 
@@ -99,7 +97,3 @@ The crate re-exports through `lib.rs`:
 | `FullConfig` | `config` | Settings + exclude patterns struct |
 
 All symbols are re-exported at the crate root, so `use mdx_formatter_core::{format, FormatterSettings}` works directly. The `parser`, `types`, and `html_formatter` modules are also public for consumers who need lower-level access.
-
-## Status
-
-The Rust crate implements all formatting rules from the TypeScript version. See [Rust Rewrite](rust-rewrite) for the full status and remaining infrastructure work.

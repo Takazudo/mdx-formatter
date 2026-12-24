@@ -1,28 +1,7 @@
-# src/ — TypeScript Wrapper for Rust Engine
+# src/ — TypeScript Wrapper
 
-## Architecture
-
-The formatting engine is written in Rust (`crates/mdx-formatter-core`). The TypeScript code in `src/` is a thin wrapper that loads the Rust napi module and provides the npm package API.
-
-### Key Files
-
-- `index.ts` — Public API (`format()`, `formatFile()`, `checkFile()`, `detectMdx()`)
-- `cli.ts` — CLI entry point (commander-based)
-- `rust-formatter.ts` — Loads the Rust napi module (platform package or local build)
-- `settings.ts` — Default `FormatterSettings` with all rules and their defaults
-- `types.ts` — Settings interfaces and `FormatOptions`
-- `load-config.ts` — Loads `.mdx-formatter.json` config and merges with defaults
-- `utils.ts` — Utility functions (deep clone, deep merge with prototype pollution guard)
-- `detect-mdx.ts` — MDX content detection heuristic
-- `browser.ts` — Browser-safe export (re-exports from index.ts; for true browser use, see WASM)
-
-## Settings
-
-All formatter rules are defined in `settings.ts` as the `formatterSettings` object. Each rule has an `enabled` flag and rule-specific options. Some rules (e.g., `indentJsxContent`, `addEmptyLinesInBlockJsx`) accept component name arrays that ship empty by default — users configure them per-project via `.mdx-formatter.json`.
-
-## Types
-
-Settings interfaces live in `types.ts`. Key types:
-
-- `FormatterSettings` / `FormatOptions` — Configuration
-- `DeepPartial<T>` — Used for partial settings overrides
+- Component-name arrays (`containerComponents`, `blockComponents`, `ignoreComponents`) ship empty on purpose; users fill them in their config
+- The CLI loads the config once and calls `engine.ts` directly. The public API in `index.ts` merges the project config on every call. Do not call the public API from the CLI: it would read the default config again and mix it with `--config`
+- Load the native module on first use, not at import, so that `--version` and `--help` work without it
+- Options marked `@deprecated` in `types.ts` have no effect in the engine. Keep them until the next major version
+- `browser.ts` must not import anything that needs Node.js

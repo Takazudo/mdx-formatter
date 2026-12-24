@@ -10,10 +10,25 @@ sidebar_position: 7
 | ------------------------ | ----------------------------------------------------------------------------------------------------- |
 | `-w, --write`            | Write formatted files in place                                                                        |
 | `-c, --check`            | Check if files need formatting (for CI)                                                               |
-| `--config <path>`        | Path to config file                                                                                   |
+| `--dry-run`              | Print every change to stderr without touching files; always exits 0                                   |
+| `--stdin`                | Read stdin and write only the formatted text to stdout                                                |
+| `--config <path>`        | Path to config file. Only this file is used; the default config is not read                           |
 | `--ignore <patterns>`    | Comma-separated patterns to ignore (default: `node_modules/**,dist/**,build/**,.git/**,worktrees/**`) |
 | `--ignore-path <file>`   | Read `.gitignore`-style rules from a file; repeatable, with later files overriding earlier ones       |
 | `--no-gitignore`         | Disable automatic `.gitignore` discovery (enabled by default)                                         |
+
+`--write`, `--check`, `--dry-run` and `--stdin` cannot be combined.
+
+### Exit codes
+
+| Code | Meaning                                                                                                             |
+| ---- | ------------------------------------------------------------------------------------------------------------------- |
+| `0`  | Success. Also every `--dry-run` that could start                                                                    |
+| `1`  | `--check` found files that need formatting, a file could not be processed, or the config or arguments were invalid  |
+
+Files must be UTF-8. A file in another encoding, such as Shift_JIS, is reported as `not valid UTF-8` and its bytes are left untouched; the other files are still processed.
+
+### Ignore patterns
 
 The `--ignore` patterns are merged with [`exclude`](configuration#excluding-files) patterns from the config file for glob matches. Explicit path
 arguments bypass `exclude` and automatically loaded `.gitignore` rules, but
@@ -54,7 +69,9 @@ Format markdown/MDX content.
 - `content` (`string`) - Content to format
 - `options.config` (`string`) - Path to config file
 - `options.settings` (`object`) - Direct settings overrides (see [Options Reference](../options))
-- Returns `Promise<string>` - Formatted content (returns original on error)
+- Returns `Promise<string>` - Formatted content
+
+`format`, `formatFile`, `checkFile` and `dryRunReport` throw or reject when the [config file is invalid](configuration#config-errors-and-warnings). `formatFile` and `checkFile` also reject a file that is not valid UTF-8, without changing it.
 
 > The `exclude` config option is CLI-only. When using the programmatic API (`format`, `formatFile`, `checkFile`), handle file filtering in your own code.
 
@@ -73,6 +90,14 @@ Check if a file needs formatting without modifying it.
 - `filePath` (`string`) - Path to the file
 - `options` - Same as `format()`
 - Returns `Promise<boolean>` - `true` if file needs formatting
+
+## `dryRunReport(content, options?)`
+
+List the changes the formatter would make. See [Programmatic dry-run](usage#cli-preview-changes-with---dry-run-programmatic-dry-run) for the shape of an entry.
+
+- `content` (`string`) - Content to inspect
+- `options` - Same as `format()`
+- Returns `DryRunReportEntry[]`
 
 ## `formatSync(content)`
 

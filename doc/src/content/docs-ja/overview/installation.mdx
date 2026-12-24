@@ -27,3 +27,15 @@ npx mdx-formatter --check "**/*.{md,mdx}"
 ```sh
 npx mdx-formatter --write "**/*.{md,mdx}"
 ```
+
+ファイルは UTF-8 である必要があります。Shift_JIS など UTF-8 以外のファイルはエラーとして報告され、中身は変更されません。改行コードは元のまま保たれ、CRLF のファイルは CRLF のままです。
+
+標準入力から整形するには `--stdin` を使います。
+
+```sh
+cat file.md | npx mdx-formatter --stdin > formatted.md
+```
+
+## 設定ファイルのエラー
+
+`--config` で指定したファイルが存在しない場合や、設定ファイルの JSON が壊れている場合は、エラーを表示して終了コード 1 で終了します。ファイルは変更されません。未知のオプションは警告を表示して無視します。

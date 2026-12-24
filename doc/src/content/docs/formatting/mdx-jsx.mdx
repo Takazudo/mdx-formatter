@@ -14,6 +14,8 @@ The formatter preserves MDX-specific syntax including JSX components, import/exp
 - A blank line is added after a JSX component when followed by text content
 - Consecutive JSX components are not automatically separated unless configured as [`blockComponents`](../options/add-empty-lines-in-block-jsx)
 - Multi-line JSX formatting is handled by the [formatMultiLineJsx](../options/format-multi-line-jsx) option
+- Attribute values are copied as written: quotes and entities such as `&quot;` stay
+- A multi-line component that shares a line with other text, or sits in a list item, is left as written
 
 ## Examples
 

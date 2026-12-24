@@ -4,13 +4,13 @@ description: How the formatter handles fenced code blocks
 sidebar_position: 4
 ---
 
-Code blocks are preserved exactly as written. The formatter does not modify content, language identifiers, or meta strings inside code blocks.
+Code blocks are preserved. The formatting rules do not apply to content, language identifiers, or meta strings inside code blocks.
 
 ## Rules
 
 - Fenced code blocks (` ``` `) are preserved as-is
 - Language identifiers are preserved
-- Content inside code blocks is never modified
+- Content inside code blocks is not modified, except that several blank lines in a row are reduced to one ([known issue](https://github.com/Takazudo/mdx-formatter/issues/209))
 - Meta strings (e.g., `title="example.js"`) are preserved
 
 ## Examples

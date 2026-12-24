@@ -6,7 +6,7 @@ sidebar_position: 4
 
 The formatter looks for configuration in three layers (later layers override earlier ones):
 
-1. **Built-in defaults** (from `settings.ts`)
+1. **Built-in defaults**
 2. **Config file** (`.mdx-formatter.json` or `"mdx-formatter"` key in `package.json`)
 3. **Programmatic options** (passed to `format()`)
 
@@ -39,6 +39,20 @@ Or add an `"mdx-formatter"` key to your `package.json`:
   }
 }
 ```
+
+With `--config <path>` or `options.config`, only that file is used and the default config is not read.
+
+## Config Errors and Warnings
+
+A config that cannot be used is an error, so that files are never formatted with settings you did not choose. The CLI names the file and the reason and exits 1 before touching any file; the API throws.
+
+- An explicit config path that does not exist or cannot be read
+- A config file with invalid JSON
+- A config that is not a JSON object
+
+Having no config file at all is fine: the defaults apply.
+
+Unknown options and invalid values of the five [list-normalize](../options/#list-normalize) options are ignored. The CLI prints one warning for each to stderr and keeps the exit code.
 
 ## Excluding Files
 

@@ -12,11 +12,11 @@ Format YAML frontmatter using proper YAML formatting rules.
 | -------------- | --------- | ------- | --------------------------------------- |
 | `enabled`      | `boolean` | `true`  | Enable/disable this rule                |
 | `indent`       | `number`  | `2`     | Number of spaces for YAML indentation   |
-| `lineWidth`    | `number`  | `100`   | Maximum line width for folded strings   |
+| `lineWidth`    | `number`  | `100`   | No effect |
 | `quotingType`  | `string`  | `"\""`  | Quote type for strings: `"\""` or `"'"` |
 | `forceQuotes`  | `boolean` | `false` | Force quotes on all string values       |
-| `noCompatMode` | `boolean` | `true`  | Use YAML 1.2 spec (not 1.1)             |
-| `fixUnsafeValues` | `boolean` | `true` | Pre-process YAML to quote values containing special characters (colons, hash signs) before parsing |
+| `noCompatMode` | `boolean` | `true`  | No effect |
+| `fixUnsafeValues` | `boolean` | `true` | Repair frontmatter that is not valid YAML by quoting the values that break it |
 
 ## Config
 
@@ -25,10 +25,8 @@ Format YAML frontmatter using proper YAML formatting rules.
   "formatYamlFrontmatter": {
     "enabled": true,
     "indent": 2,
-    "lineWidth": 80,
     "quotingType": "'",
-    "forceQuotes": false,
-    "noCompatMode": true
+    "forceQuotes": false
   }
 }
 ```
@@ -119,43 +117,19 @@ draft: false
 ---
 ````
 
-## Unsafe Value Pre-processing
+## What Is Never Changed
 
-When `fixUnsafeValues` is enabled (default), the formatter pre-processes YAML values before parsing to prevent data corruption. Values containing `: ` (colon-space), ` #` (space-hash), or starting with special characters (`!`, `&`, `*`, `%`, `@`, backtick) are automatically wrapped in double quotes.
+Formatting changes the layout of the frontmatter, not its data. The new text is used only if it parses to the same data as the original.
 
-This prevents issues like:
+- Frontmatter with comments, anchors (`&x`), aliases (`*x`) or tags (`!tag`) is left exactly as written, because rewriting it would drop them. ` #` starts a comment in YAML, so this includes `title: My Post # Draft`.
+- Numbers keep their spelling: `1.10` does not become `1.1`.
+- Empty `[]` and `{}` stay as they are.
+- Quoted dates, times and `yes` / `no` / `on` / `off` stay quoted, and plain ones stay plain. Some YAML parsers, such as the one in `gray-matter`, read `2024-08-03` as a date but `"2024-08-03"` as a string.
 
-- `title: Acme: Best Products` being parsed as nested YAML
-- `note: See section #3` being truncated at the `#` comment marker
+An empty value is written as `null`: `empty:` becomes `empty: null`.
 
-## Known Caveats
+## Repairing Invalid YAML
 
-### Date values lose quotes after formatting
+When the frontmatter is not valid YAML and `fixUnsafeValues` is enabled (default), values that contain `: ` or start with a character such as `@` or a backtick are wrapped in double quotes. For example, `title: Acme: Best Products` becomes `title: "Acme: Best Products"`.
 
-When `forceQuotes` is `false` (the default), the formatter strips unnecessary quotes from string values. This means quoted date strings like `"2024-08-03"` become unquoted `2024-08-03`.
-
-Before:
-
-````markdown
----
-createdAt: "2024-08-03"
----
-````
-
-After:
-
-````markdown
----
-createdAt: 2024-08-03
----
-````
-
-The mdx-formatter itself handles this correctly — it uses `JSON_SCHEMA` internally, so the value stays as a string `"2024-08-03"` throughout the parse/dump cycle and is never converted to a JavaScript Date object.
-
-However, **downstream YAML parsers that use the default YAML schema** (such as `gray-matter`) will parse unquoted `2024-08-03` as a JavaScript `Date` object instead of a string. This can cause runtime errors or unexpected behavior in frameworks that read frontmatter.
-
-**Workarounds:**
-
-- **Set `forceQuotes: true`** in the formatter config to keep all string values quoted
-- **Normalize date fields** in your application code after parsing frontmatter (convert Date objects back to `YYYY-MM-DD` strings)
-- **Disable YAML formatting** with `formatYamlFrontmatter.enabled: false` if the quote stripping causes issues
+If that does not make it valid, the frontmatter is left unchanged. Frontmatter that already is valid YAML is never repaired.

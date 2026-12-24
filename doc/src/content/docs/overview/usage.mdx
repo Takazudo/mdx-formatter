@@ -78,8 +78,7 @@ Each entry is printed as:
 ```
 
 Before/after snippets are capped at 3 lines each and truncated with `…`
-beyond that. Line numbers are 1-based. The report format matches the
-standalone Rust CLI's output byte-for-byte so tooling can consume either.
+beyond that. Line numbers are 1-based.
 
 Use this to preview what the five [list-normalize](../options/#list-normalize)
 rules (and any other rule) would change before committing to `--write`.
@@ -100,6 +99,12 @@ const entries = dryRunReport(content);
 ```
 
 `startLine` / `endLine` are 0-indexed.
+
+### Encoding and line endings
+
+Files must be UTF-8. A file in another encoding is reported as an error and left untouched.
+
+Line endings are kept: a CRLF file stays CRLF, including the lines the formatter adds.
 
 ## API
 
@@ -129,8 +134,10 @@ const formatted2 = await format(content, {
 ## Stdin
 
 ```bash
-cat file.md | ./format-stdin.js > formatted.md
+cat file.md | mdx-formatter --stdin > formatted.md
 ```
+
+`--stdin` writes only the formatted text to stdout and uses the same config as other runs, including `--config`. On error it writes the input back unchanged, prints the reason to stderr and exits 1, so an editor integration does not lose text. It cannot be combined with file paths, `--write`, `--check` or `--dry-run`.
 
 ## Integration with lint-staged
 

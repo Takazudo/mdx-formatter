@@ -13,3 +13,15 @@ Or use directly with npx:
 ```bash
 npx @takazudo/mdx-formatter --write "**/*.md"
 ```
+
+## Supported Platforms
+
+The formatter needs Node.js 18 or later and a native module, which npm installs as an optional dependency on these platforms:
+
+| OS      | Architecture                 |
+| ------- | ---------------------------- |
+| macOS   | arm64 (Apple Silicon), x64   |
+| Linux   | x64 (glibc)                  |
+| Windows | x64                          |
+
+Do not omit optional dependencies when installing. For browsers, see [Browser Usage](browser-usage).
