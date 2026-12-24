@@ -1,12 +1,13 @@
 ---
-description: 'Release @takazudo/mdx-formatter — bump the version, sync platform packages, write the changelog, integrate on main, wait for CI, run the release coordinator (dry run, then the real start) so Actions tags the frozen SHA and release.yml publishes all 7 npm packages through OIDC trusted publishing, then verify npm, dist-tags and the GitHub Release. Works from Claude Code Cloud (no tag push, no PAT, no npm token). Fully autonomous end-to-end by default; pass --confirm to vet the proposal and stop after the coordinator dry run. Triggers on rough requests like "bump version", "cut a release", "release mdx-formatter", "make a release", "publish a new version".'
+name: l-make-release
+description: 'Release @takazudo/mdx-formatter — bump the version, sync platform packages, write the changelog, integrate on main, wait for CI, run the release coordinator (dry run, then the real start) so Actions tags the frozen SHA and release.yml publishes all 7 npm packages through OIDC trusted publishing, then verify npm, dist-tags and the GitHub Release. Works from Claude Code and Codex, locally or in the cloud (no tag push, no PAT, no npm token). Fully autonomous end-to-end by default; pass --confirm to vet the proposal and stop after the coordinator dry run. Triggers on rough requests like "bump version", "cut a release", "release mdx-formatter", "make a release", "publish a new version".'
 user-invocable: true
 argument-description: 'Optional: major, minor, patch — stable release with that bump. No argument: analyze commits and pick the bump autonomously (a leftover X.Y.Z-next.N version is finalized to X.Y.Z). --confirm — interactive mode: present the bump proposal and wait, and stop before tagging instead of publishing.'
 ---
 
 # /l-make-release
 
-One-call orchestrator for releasing `@takazudo/mdx-formatter` and the packages that share its version: five platform packages and the WASM package. Bumps the version, syncs those packages, writes a changelog doc, integrates the bump on `main`, waits for CI on that exact commit, then dispatches `.github/workflows/release-coordinator.yml`: a read-only dry run first, then the real start. The coordinator creates the `v*` tag at the frozen SHA with Actions' own token and explicitly dispatches `release.yml`, which builds the napi binaries, packs once, publishes **every package** through OIDC trusted publishing, moves both `latest` and `next`, verifies the registry and creates the GitHub Release. Full reference: [scripts/release/README.md](../../../scripts/release/README.md).
+One-call orchestrator for releasing `@takazudo/mdx-formatter` and the packages that share its version: five platform packages and the WASM package. Bumps the version, syncs those packages, writes a changelog doc, integrates the bump on `main`, waits for CI on that exact commit, then dispatches `.github/workflows/release-coordinator.yml`: a read-only dry run first, then the real start. The coordinator creates the `v*` tag at the frozen SHA with Actions' own token and explicitly dispatches `release.yml`, which builds the napi binaries, packs once, publishes **every package** through OIDC trusted publishing, moves both `latest` and `next`, verifies the registry and creates the GitHub Release. Claude Code and Codex share this file (`.codex/skills/l-make-release` links to it). Full reference: [scripts/release/README.md](../../../scripts/release/README.md).
 
 ## Invocation & autonomy
 
@@ -23,11 +24,11 @@ This skill is **model-invocable**: a rough natural-language request like "bump v
 - `release.yml` packs once — the platform and WASM packages with `npm pack`, the root with `pnpm pack` (which rewrites `workspace:X.Y.Z` → exact `X.Y.Z`) — verifies the tarballs and the shipped Linux binary, then publishes those exact files with `npm publish <tgz>` through OIDC, the root last. An existing version must have identical bytes; a version is never republished.
 - **Stable releases only — no prereleases.** The `-next.N` line was retired after `1.3.0-next.5`. Every release publishes under `latest`, then `release.yml` moves `next` to the same version, so `next` is just an alias of `latest` and anyone still installing `@next` lands on the stable release. Don't delete the `next` tag: `@next` installs would fail.
 - **No npm token.** npm authenticates the `publish` job through GitHub OIDC (trusted publisher: owner `Takazudo`, repo `mdx-formatter`, workflow `release.yml`, no environment, allowed `npm publish` + `npm dist-tag`, on each package). The job refuses `NPM_TOKEN` / `NODE_AUTH_TOKEN` / npmrc tokens rather than falling back to them.
-- **Why a coordinator.** Claude Code Cloud's `gh` is not authenticated and its git proxy can refuse tag pushes. `release-coordinator.yml` (dispatched on `main`) creates the tag with Actions' own `GITHUB_TOKEN` and dispatches `release.yml` explicitly, because a tag created with `GITHUB_TOKEN` does not trigger push workflows.
+- **Why a coordinator.** A cloud session (Claude Code Cloud, Codex Cloud) may have no authenticated `gh`, and its git proxy can refuse tag pushes. `release-coordinator.yml` (dispatched on `main`) creates the tag with Actions' own `GITHUB_TOKEN` and dispatches `release.yml` explicitly, because a tag created with `GITHUB_TOKEN` does not trigger push workflows.
 
 ## Boundaries
 
-- This skill **never** runs `npm publish` / `pnpm publish` / `npm dist-tag` locally and never adds an npm token, PAT or other credential. Publishing happens only in `release.yml`.
+- This skill **never** runs `npm publish` / `pnpm publish` / `npm dist-tag` locally and never adds an npm token, PAT or other credential. Publishing happens only in `release.yml`. A package that is not on npm yet is reserved by the owner first (README, "Adding a new package").
 - The GitHub Release is created by `release.yml`'s `finalize` job after all packages and both dist-tags are verified.
 - Never move or delete a `v*` tag. The coordinator refuses a tag at another commit and keeps an identical one.
 - Never create a prerelease (`X.Y.Z-next.N` or any other suffix), even if asked for "next". Ship a stable version instead.
@@ -36,9 +37,9 @@ This skill is **model-invocable**: a rough natural-language request like "bump v
 
 Verify ALL of the following. If any check fails, stop with a clear message.
 
-1. Current branch is `main` (`git branch --show-current`), or, in Claude Code Cloud, the session branch freshly created from the latest `origin/main`
+1. Current branch is `main` (`git branch --show-current`), or, in a cloud session, the session branch freshly created from the latest `origin/main`
 2. Working tree is clean (`git status --porcelain` returns empty)
-3. Know which GitHub capabilities exist: an authenticated `gh` (`gh auth status`), or the GitHub MCP tools (`actions_run_trigger`, `actions_list`, `create_pull_request`, `merge_pull_request`). In Claude Code Cloud `gh` is usually unauthenticated; use the MCP tools. If neither can dispatch a workflow, stop after Step 7 and hand the user the coordinator inputs (Actions UI fallback).
+3. Know which GitHub capabilities exist: `gh`, `gh api`, or the GitHub MCP tools (`actions_run_trigger`, `actions_list`, `create_pull_request`, `merge_pull_request`). In a cloud session `gh auth status` can fail while `gh api` works, so try a read such as `gh api repos/Takazudo/mdx-formatter` before you decide. If none of them can dispatch a workflow, stop after Step 7 and hand the user the coordinator inputs (Actions UI fallback).
 4. **Only when a package has not yet been published through OIDC (`_npmUser.trustedPublisher` is missing on its latest version):** ask the user to confirm on npmjs.com that this package has an active (not expired) trusted publisher for `release.yml` allowing `npm publish` and `npm dist-tag`. npm expires a new configuration that sees no successful publish within two days; registration alone does not prove OIDC publishing works. You cannot read these settings without the owner's login.
 5. Tags are fresh and at least one `v*` tag exists:
 
@@ -197,19 +198,20 @@ git commit -m "chore(release): Bump to v{VERSION}"
 ```
 
 - **Local with push rights to `main`:** `git push origin main`.
-- **Claude Code Cloud (or no direct push):** push the session branch, open a PR to `main`, wait for its CI, and merge it with a regular merge.
+- **Cloud session (or no direct push):** push the session branch, open a PR to `main`, wait for its CI, and merge it with a regular merge.
 
 Then read `main`'s HEAD and keep it as `SHA` (full 40 characters). That is the frozen candidate; never replace it with a later `main` commit during this release.
 
 ## Step 7: Wait for CI on the exact candidate
 
-`ci.yml`'s **push** run on `main` for exactly `SHA` must be green (a PR run does not count). Delegate to `/watch-ci` when `gh` works (`Skill(skill="watch-ci", args="--branch main --commit <SHA>")`), otherwise poll `actions_list` → `list_workflow_runs` for `ci.yml` filtered by branch `main` and match `head_sha`. If it was cancelled by a later push, re-run it; do not freeze another commit.
+`ci.yml`'s **push** run on `main` for exactly `SHA` must be green (a PR run does not count). Read `ci.yml`'s runs for branch `main` (`gh api`, or `actions_list` → `list_workflow_runs`) and match `head_sha`. In Claude Code with a working `gh`, `/watch-ci --branch main --commit <SHA>` does that. If it was cancelled by a later push, re-run it; do not freeze another commit.
 
 ## Step 8: Coordinator dry run
 
 Dispatch `release-coordinator.yml` on `main` with `version={VERSION}`, `sha=<SHA>`, `dry_run=true`:
 
-- Cloud: `actions_run_trigger` (`method: run_workflow`, `workflow_id: release-coordinator.yml`, `ref: main`, `inputs: {version, sha, dry_run: true}`).
+- With `gh api`: `gh api -X POST repos/Takazudo/mdx-formatter/actions/workflows/release-coordinator.yml/dispatches -f ref=main -f 'inputs[version]={VERSION}' -f 'inputs[sha]=<SHA>' -F 'inputs[dry_run]=true'`.
+- With the MCP tools: `actions_run_trigger` (`method: run_workflow`, `workflow_id: release-coordinator.yml`, `ref: main`, `inputs: {version, sha, dry_run: true}`).
 - With `gh`: `gh workflow run release-coordinator.yml --ref main -f version={VERSION} -f sha=<SHA> -f dry_run=true`.
 
 Find the run titled `Release coordinator v{VERSION} @ <SHA> (dry run)` and wait for it. It must be green; read its summary (CI run, npm state, warnings). A failure here changes nothing — fix the cause and repeat. Exit-3 style messages ("unknown", "pending") mean "check again later", never "not published".
@@ -247,7 +249,7 @@ Nothing is committed yet. Reset the working tree, fix the issue, re-run the skil
 
 ### CI fails on the bump commit (Step 7)
 
-Fix, commit, push, re-invoke `/watch-ci`. Do not tag until green.
+Fix, commit, push, and wait for CI again. Do not tag until green.
 
 ### release.yml fails (Step 10)
 
