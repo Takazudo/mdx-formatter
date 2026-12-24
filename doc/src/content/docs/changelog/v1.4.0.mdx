@@ -1,0 +1,38 @@
+---
+title: v1.4.0
+sidebar_position: 1400
+---
+
+# v1.4.0
+
+Released: 2026-12-24
+
+This release stops the formatter from crashing on or damaging files, and makes the CLI report problems it used to hide.
+
+## Changed Behavior
+
+- **An unusable config is now an error.** A `--config` file that is missing or unreadable, or a config with broken JSON or a value that is not an object, used to fall back to the defaults without a message. The CLI now names the file and the reason and exits 1 before touching any file, and the API throws. Unknown options and invalid list-normalize values print a warning (b55dd98)
+- With `--config`, only that file is used. List-normalize options from `./.mdx-formatter.json` no longer leak in (b55dd98)
+- A file that is not valid UTF-8 is reported as an error and left untouched. `--write` used to replace the bytes it could not read (b55dd98)
+- Frontmatter that is valid YAML is no longer "repaired". `title: My Post # Draft` contains a comment, so it is left as written instead of becoming a quoted string (823e2e8)
+
+## Features
+
+- Add `--stdin`: read stdin and write only the formatted text to stdout (b55dd98)
+
+## Bug Fixes
+
+- Fix a crash of the whole Node.js process on a JSX attribute value that ends in `&` plus letters or digits, such as `<Foo t="A&B" />`. Any other engine panic is now a normal JS error (823e2e8)
+- Keep JSX attribute values as written. Reformatting turned `&quot;` into `"`, which broke the file, and decoded `&lt;`, `&nbsp;` and `&amp;` (823e2e8)
+- Keep frontmatter data: empty `[]` and `{}`, number spelling such as `1.10`, quoted dates, and blank lines in block text. Frontmatter with comments, anchors, aliases or tags is left unchanged (823e2e8)
+- Keep the line endings of the file. A CRLF file no longer gets LF lines added (823e2e8)
+- Keep text next to a multi-line JSX element, and list and quote markers in front of it. They were deleted (823e2e8)
+- Explain a missing native module: the platform, the supported platforms and the cause. `--version` and `--help` work without it (b55dd98)
+- `--check` also reports the number of files with errors, and files are processed in a stable order (b55dd98)
+
+## Other Changes
+
+- Options without any effect are marked as deprecated in the types. They are still accepted (b55dd98)
+- [misc] Remove dead files, duplicate tests and stale dependency overrides, and update the GitHub Actions (318f346)
+- [doc] Shorten the docs and describe the behavior of this release (824c77d)
+- [doc] Bump zfb 10.1.0 and zudo-doc 19.2.0 (59d8d83)

@@ -6,6 +6,32 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Dated release entries mirror the per-version pages under
 `doc/src/content/docs/changelog/`.
 
+## [1.4.0] — 2026-12-24
+
+### Changed
+
+- **An unusable config is now an error** — a missing or unreadable `--config` file, broken JSON, or a config that is not an object used to fall back to the defaults silently. The CLI now exits 1 before touching any file, and the API throws. Unknown options print a warning.
+- **`--config` uses only that file** — list-normalize options from `./.mdx-formatter.json` no longer leak in.
+- **Files that are not valid UTF-8 are reported and left untouched** — `--write` used to replace the bytes it could not read.
+- **Valid frontmatter is no longer "repaired"** — `title: My Post # Draft` contains a YAML comment and is left as written.
+
+### Added
+
+- **`--stdin`** — read stdin and write only the formatted text to stdout.
+
+### Fixed
+
+- **Process crash** on a JSX attribute value that ends in `&` plus letters or digits, such as `<Foo t="A&B" />`.
+- **JSX attribute values** keep their entities and quotes.
+- **Frontmatter data** is kept: empty collections, number spelling, quoted dates, comments, anchors and tags.
+- **Line endings** of the file are kept.
+- **Text next to a multi-line JSX element** is no longer deleted.
+- **Missing native module** errors name the platform and the cause; `--version` and `--help` work without it.
+
+### Deprecated
+
+- Options without any effect are marked in the types. They are still accepted.
+
 ## [1.3.4] — 2026-12-23
 
 Formatter behavior is unchanged from 1.3.3.
