@@ -1,14 +1,26 @@
 #!/usr/bin/env node
 
 import { readFileSync } from 'fs';
-import { promises as fs } from 'fs';
 import { program } from 'commander';
 import chalk from 'chalk';
-import { formatFile, checkFile, dryRunReport } from './index.js';
-import type { DryRunReportEntry } from './index.js';
+import { fileNeedsFormatting, readUtf8File, reportContent, writeFormattedFile } from './engine.js';
 import { loadFullConfig } from './load-config.js';
-import type { FormatOptions } from './types.js';
+import { getNativeModule } from './rust-formatter.js';
+import type { DryRunReportEntry } from './rust-formatter.js';
+import { formatStdin } from './stdin.js';
+import type { FormatterSettings } from './types.js';
 import { discoverFiles, normalizeOperand } from './discover.js';
+
+interface CliOptions {
+  write?: boolean;
+  check?: boolean;
+  dryRun?: boolean;
+  stdin?: boolean;
+  config?: string;
+  ignore: string;
+  ignorePath: string[];
+  gitignore: boolean;
+}
 
 const DEFAULT_PATTERNS = ['**/*.{md,mdx}'];
 
@@ -36,6 +48,10 @@ program
       'Exits 0 whether or not there was anything to report.',
     ].join(' '),
   )
+  .option(
+    '--stdin',
+    'Read stdin and write only the formatted text to stdout (echoes the input and exits 1 on error)',
+  )
   .option('--config <path>', 'Path to config file (.mdx-formatter.json)')
   .option(
     '--ignore <patterns>',
@@ -49,65 +65,54 @@ program
     [],
   )
   .option('--no-gitignore', 'Disable automatic .gitignore discovery (enabled by default)')
-  .action(
-    async (
-      patterns: string[],
-      options: {
-        write?: boolean;
-        check?: boolean;
-        dryRun?: boolean;
-        config?: string;
-        ignore: string;
-        ignorePath: string[];
-        gitignore: boolean;
-      },
-    ) => {
-      try {
-        // commander does not natively encode "conflicts with" rules; enforce
-        // the same constraint the Rust CLI uses so the two stay in lockstep.
-        const mutuallyExclusive = [options.write, options.check, options.dryRun].filter(
-          Boolean,
-        ).length;
-        if (mutuallyExclusive > 1) {
-          console.error(
-            chalk.red('Error:'),
-            '--dry-run cannot be combined with --write or --check',
-          );
-          process.exit(1);
-        }
-        await main(patterns, options);
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        console.error(chalk.red('Error:'), message);
-        process.exit(1);
+  .action(async (patterns: string[], options: CliOptions) => {
+    try {
+      // commander does not natively encode "conflicts with" rules.
+      const modes = [
+        options.write && '--write',
+        options.check && '--check',
+        options.dryRun && '--dry-run',
+        options.stdin && '--stdin',
+        options.stdin && patterns.length > 0 && 'file operands',
+      ].filter((mode) => typeof mode === 'string');
+      if (modes.length > 1) {
+        const last = modes.pop();
+        throw new Error(`${modes.join(', ')} and ${last} cannot be combined`);
       }
-    },
-  );
+      if (options.stdin) {
+        await formatStdin({
+          config: options.config,
+          onWarning: printWarning,
+          onError: printError,
+        });
+        return;
+      }
+      await main(patterns, options);
+    } catch (error) {
+      printError(error instanceof Error ? error.message : String(error));
+      process.exit(1);
+    }
+  });
 
 program.parse();
+
+function printError(message: string): void {
+  console.error(chalk.red('Error:'), message);
+}
+
+function printWarning(message: string): void {
+  console.error(chalk.yellow('Warning:'), message);
+}
 
 /**
  * Main CLI function
  */
-async function main(
-  patterns: string[],
-  options: {
-    write?: boolean;
-    check?: boolean;
-    dryRun?: boolean;
-    config?: string;
-    ignore: string;
-    ignorePath: string[];
-    gitignore: boolean;
-  },
-): Promise<void> {
+async function main(patterns: string[], options: CliOptions): Promise<void> {
   const cliIgnorePatterns = options.ignore.split(',').map((p) => p.trim());
 
   // Load config once: get both formatter settings and exclude patterns
-  const { settings, excludePatterns } = loadFullConfig(
-    options.config ? { config: options.config } : {},
-  );
-  const formatOptions: FormatOptions = { settings };
+  const { settings, excludePatterns, warnings } = loadFullConfig({ config: options.config });
+  for (const warning of warnings) printWarning(warning);
 
   const operands = patterns.length === 0 ? DEFAULT_PATTERNS : patterns;
   const {
@@ -147,8 +152,11 @@ async function main(
     return;
   }
 
+  // Fail once here rather than once per file.
+  getNativeModule();
+
   if (options.dryRun) {
-    await runDryRun(uniqueFiles, formatOptions);
+    await runDryRun(uniqueFiles, settings);
     return;
   }
 
@@ -161,7 +169,7 @@ async function main(
     const ioPath = normalizeOperand(file);
     try {
       if (options.write) {
-        const changed = await formatFile(ioPath, formatOptions);
+        const changed = await writeFormattedFile(ioPath, settings);
         if (changed) {
           changedCount++;
           console.log(chalk.green('✓'), chalk.gray(file), chalk.green('formatted'));
@@ -169,7 +177,7 @@ async function main(
           console.log(chalk.gray('○'), chalk.gray(file), chalk.gray('unchanged'));
         }
       } else if (options.check) {
-        const needsFormatting = await checkFile(ioPath, formatOptions);
+        const needsFormatting = await fileNeedsFormatting(ioPath, settings);
         if (needsFormatting) {
           changedCount++;
           console.log(chalk.yellow('⚠'), chalk.gray(file), chalk.yellow('needs formatting'));
@@ -178,7 +186,7 @@ async function main(
         }
       } else {
         // Default: just show what would be done
-        const needsFormatting = await checkFile(ioPath, formatOptions);
+        const needsFormatting = await fileNeedsFormatting(ioPath, settings);
         if (needsFormatting) {
           changedCount++;
           console.log(chalk.blue('→'), chalk.gray(file), chalk.blue('would be formatted'));
@@ -198,27 +206,28 @@ async function main(
   if (options.write) {
     if (changedCount > 0) {
       console.log(chalk.green(`✓ Formatted ${changedCount} file(s)`));
-    } else {
+    } else if (errorCount === 0) {
       console.log(chalk.gray('All files are already formatted'));
     }
   } else if (options.check) {
     if (changedCount > 0) {
       console.log(chalk.yellow(`⚠ ${changedCount} file(s) need formatting`));
-      process.exit(1); // Exit with error code for CI
-    } else {
+    } else if (errorCount === 0) {
       console.log(chalk.green('✓ All files are formatted correctly'));
     }
   } else {
     if (changedCount > 0) {
       console.log(chalk.blue(`→ ${changedCount} file(s) would be formatted`));
       console.log(chalk.gray('Use --write to apply changes'));
-    } else {
+    } else if (errorCount === 0) {
       console.log(chalk.gray('All files are already formatted'));
     }
   }
 
   if (errorCount > 0) {
     console.log(chalk.red(`✗ ${errorCount} error(s) occurred`));
+  }
+  if (errorCount > 0 || (options.check && changedCount > 0)) {
     process.exit(1);
   }
 }
@@ -229,7 +238,7 @@ async function main(
  * when an individual file fails to parse. The report format is identical to
  * the Rust CLI's so tooling can consume either.
  */
-async function runDryRun(files: string[], formatOptions: FormatOptions): Promise<void> {
+async function runDryRun(files: string[], settings: FormatterSettings): Promise<void> {
   let totalEntries = 0;
   let filesWithChanges = 0;
 
@@ -237,7 +246,7 @@ async function runDryRun(files: string[], formatOptions: FormatOptions): Promise
     const ioPath = normalizeOperand(file);
     let content: string;
     try {
-      content = await fs.readFile(ioPath, 'utf-8');
+      content = await readUtf8File(ioPath);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       process.stderr.write(`${file}: read error: ${message}\n`);
@@ -246,7 +255,7 @@ async function runDryRun(files: string[], formatOptions: FormatOptions): Promise
 
     let entries: DryRunReportEntry[];
     try {
-      entries = dryRunReport(content, formatOptions);
+      entries = reportContent(content, settings);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       process.stderr.write(`${file}: parse error: ${message}\n`);

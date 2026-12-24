@@ -46,7 +46,7 @@ ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 DOC_DIR="$ROOT_DIR/doc"
 
 # ── Step 1: Code quality checks (root) ────────────────
-step "Step 1/9: Code quality checks (root)"
+step "Step 1/7: Code quality checks (root)"
 if (cd "$ROOT_DIR" && pnpm check); then
   pass "Prettier + ESLint passed"
 else
@@ -54,7 +54,7 @@ else
 fi
 
 # ── Step 2: Build the current native formatter ────────
-step "Step 2/9: Build native formatter"
+step "Step 2/7: Build native formatter"
 if (cd "$ROOT_DIR" && heavy pnpm build:rust); then
   pass "Native formatter binary built"
   NATIVE_READY=1
@@ -69,7 +69,7 @@ else
 fi
 
 # ── Step 3: TypeScript build ──────────────────────────
-step "Step 3/9: TypeScript build"
+step "Step 3/7: TypeScript build"
 if (cd "$ROOT_DIR" && pnpm build); then
   pass "TypeScript compilation passed"
 else
@@ -77,7 +77,7 @@ else
 fi
 
 # ── Step 4: Unit tests ────────────────────────────────
-step "Step 4/9: Unit tests"
+step "Step 4/7: Unit tests"
 if [ "$NATIVE_READY" -eq 1 ]; then
   if (cd "$ROOT_DIR" && pnpm test); then
     pass "All tests passed"
@@ -88,32 +88,8 @@ else
   not_run "Unit tests" "native formatter binary was not built"
 fi
 
-# ── Step 5: Native formatter tests ────────────────────
-step "Step 5/9: Native formatter tests"
-if [ "$NATIVE_READY" -eq 1 ]; then
-  if (cd "$ROOT_DIR" && pnpm test:rust); then
-    pass "Native formatter tests passed"
-  else
-    fail "Native formatter tests"
-  fi
-else
-  not_run "Native formatter tests" "native formatter binary was not built"
-fi
-
-# ── Step 6: Native passthrough tests ──────────────────
-step "Step 6/9: Native passthrough tests"
-if [ "$NATIVE_READY" -eq 1 ]; then
-  if (cd "$ROOT_DIR" && pnpm test:rust-passthrough); then
-    pass "Native passthrough tests passed"
-  else
-    fail "Native passthrough tests"
-  fi
-else
-  not_run "Native passthrough tests" "native formatter binary was not built"
-fi
-
-# ── Step 7: Build the WASM package used by the playground ─
-step "Step 7/9: Build documentation WASM"
+# ── Step 5: Build the WASM package used by the playground ─
+step "Step 5/7: Build documentation WASM"
 if (cd "$ROOT_DIR" && heavy pnpm build:wasm:doc); then
   pass "Documentation WASM built"
   DOC_WASM_READY=1
@@ -127,8 +103,8 @@ else
   fi
 fi
 
-# ── Step 8: Doc site quality checks ───────────────────
-step "Step 8/9: Doc site quality checks"
+# ── Step 6: Doc site quality checks ───────────────────
+step "Step 6/7: Doc site quality checks"
 if [ "$DOC_WASM_READY" -eq 1 ]; then
   if (cd "$DOC_DIR" && pnpm run check); then
     pass "Doc typecheck + lint + format passed"
@@ -139,8 +115,8 @@ else
   not_run "Doc site quality checks" "documentation WASM package was not built"
 fi
 
-# ── Step 9: Doc site build ────────────────────────────
-step "Step 9/9: Doc site build"
+# ── Step 7: Doc site build ────────────────────────────
+step "Step 7/7: Doc site build"
 if [ "$DOC_WASM_READY" -eq 1 ]; then
   if (cd "$DOC_DIR" && heavy pnpm build); then
     pass "Doc site build passed"

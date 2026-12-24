@@ -334,6 +334,16 @@ More content here.
   });
 
   describe('Edge Cases', () => {
+    it('should leave already formatted HTML unchanged', async () => {
+      const formatted = `<dl>
+  <dt>Term</dt>
+  <dd>Definition</dd>
+</dl>`;
+
+      const result = await format(formatted, { settings: testSettings });
+      expect(result).toBe(formatted);
+    });
+
     it('should handle empty HTML elements', async () => {
       const input = `<div></div>
 <span></span>

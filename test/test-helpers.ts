@@ -13,9 +13,9 @@ import { promisify } from 'node:util';
 import type { DeepPartial, FormatterSettings } from '../src/types.js';
 
 const execFileP = promisify(execFile);
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const tsxEntry = fileURLToPath(import.meta.resolve('tsx/cli'));
-const cliEntry = path.resolve(repoRoot, 'src/cli.ts');
+export const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+export const tsxEntry = fileURLToPath(import.meta.resolve('tsx/cli'));
+export const cliEntry = path.resolve(repoRoot, 'src/cli.ts');
 
 export async function runCli(
   args: string[],

@@ -26,61 +26,71 @@ export interface DryRunReportEntry {
   after: string[];
 }
 
-function getPackageName(): string {
-  const platformName = platform();
-  const archName = arch();
-
-  const platformMap: Record<string, Record<string, string>> = {
-    darwin: {
-      arm64: '@takazudo/mdx-formatter-darwin-arm64',
-      x64: '@takazudo/mdx-formatter-darwin-x64',
-    },
-    linux: {
-      x64: '@takazudo/mdx-formatter-linux-x64-gnu',
-    },
-    win32: {
-      x64: '@takazudo/mdx-formatter-win32-x64-msvc',
-    },
-  };
-
-  return platformMap[platformName]?.[archName] ?? '';
-}
+const PLATFORM_PACKAGES: Record<string, string> = {
+  'darwin-arm64': '@takazudo/mdx-formatter-darwin-arm64',
+  'darwin-x64': '@takazudo/mdx-formatter-darwin-x64',
+  'linux-x64': '@takazudo/mdx-formatter-linux-x64-gnu',
+  'win32-x64': '@takazudo/mdx-formatter-win32-x64-msvc',
+};
 
 interface NativeModule {
   format: NativeFormat;
   dryRunReport?: NativeDryRunReport;
 }
 
-function loadNativeModule(): NativeModule {
+/** Parameters exist so tests can simulate other platforms and broken installs. */
+export function loadNativeModule(
+  load: (id: string) => unknown = require,
+  target = `${platform()}-${arch()}`,
+): NativeModule {
   // In the repo, prefer a freshly built local native module so tests exercise
   // the code from the current checkout instead of the last published binary.
+  let localError: unknown;
   try {
-    const native = require('../crates/mdx-formatter-napi/mdx-formatter-napi.node') as NativeModule;
-    return native;
-  } catch {
-    // Local build not present, fall back to platform-specific npm package.
+    return load('../crates/mdx-formatter-napi/mdx-formatter-napi.node') as NativeModule;
+  } catch (error) {
+    localError = error;
   }
 
-  const packageName = getPackageName();
-  if (packageName) {
-    try {
-      const native = require(packageName) as NativeModule;
-      return native;
-    } catch {
-      // Platform package not installed, surface a build hint below.
-    }
+  const supported = `Supported platforms: ${Object.keys(PLATFORM_PACKAGES).join(', ')}.`;
+  const packageName = Object.hasOwn(PLATFORM_PACKAGES, target)
+    ? PLATFORM_PACKAGES[target]
+    : undefined;
+  if (packageName === undefined) {
+    throw new Error(`mdx-formatter has no native module for ${target}. ${supported}`, {
+      cause: localError,
+    });
   }
 
-  throw new Error('Rust native module not available. Build it with: pnpm build:rust');
+  try {
+    return load(packageName) as NativeModule;
+  } catch (cause) {
+    const reason = (cause instanceof Error ? cause.message : String(cause)).split('\n')[0];
+    throw new Error(
+      [
+        `Cannot load the mdx-formatter native module for ${target}: ${reason}`,
+        `It comes from the optional dependency ${packageName}; reinstall without omitting optional dependencies.`,
+        `${supported} In a source checkout, run: pnpm build:rust`,
+      ].join('\n'),
+      { cause },
+    );
+  }
 }
 
-const nativeModule: NativeModule = loadNativeModule();
+let nativeModule: NativeModule | undefined;
 
 /**
- * The native format function. Loaded once at module init.
- * Throws if the native module is not available.
+ * Load the native module on first use, not at import, so `--version` and
+ * `--help` work without it. Throws if it is not available.
  */
-export const nativeFormat: NativeFormat = nativeModule.format;
+export function getNativeModule(): NativeModule {
+  nativeModule ??= loadNativeModule();
+  return nativeModule;
+}
+
+export function nativeFormat(content: string, settingsJson: string): string {
+  return getNativeModule().format(content, settingsJson);
+}
 
 /**
  * Compute the dry-run report for `content`. Returns a parsed array of
@@ -88,19 +98,13 @@ export const nativeFormat: NativeFormat = nativeModule.format;
  * does not yet export `dryRunReport` (see `build:rust`).
  */
 export function nativeDryRunReport(content: string, settingsJson: string): DryRunReportEntry[] {
-  if (typeof nativeModule.dryRunReport !== 'function') {
+  const native = getNativeModule();
+  if (typeof native.dryRunReport !== 'function') {
     throw new Error(
       'The loaded Rust native module does not export `dryRunReport`. ' +
         'Rebuild it with: pnpm build:rust',
     );
   }
-  const json = nativeModule.dryRunReport(content, settingsJson);
+  const json = native.dryRunReport(content, settingsJson);
   return JSON.parse(json) as DryRunReportEntry[];
-}
-
-/**
- * Check if the Rust formatter is available
- */
-export function isRustFormatterAvailable(): boolean {
-  return true; // If we got here, the module loaded successfully
 }

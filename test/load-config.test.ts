@@ -2,6 +2,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { writeFileSync, unlinkSync, existsSync } from 'fs';
 import { resolve } from 'path';
 import { loadExcludePatterns, loadConfig, loadFullConfig } from '../src/load-config.js';
+import { formatterSettings } from '../src/settings.js';
 
 describe('loadExcludePatterns', () => {
   const tempConfigPath = resolve('__test-config.json');
@@ -12,9 +13,9 @@ describe('loadExcludePatterns', () => {
     }
   });
 
-  it('should return empty array when no config file exists', () => {
-    const result = loadExcludePatterns('/nonexistent/path/.mdx-formatter.json');
-    expect(result).toEqual([]);
+  it('should reject an explicit config path that does not exist', () => {
+    const missing = '/nonexistent/path/.mdx-formatter.json';
+    expect(() => loadExcludePatterns(missing)).toThrow(`Cannot read config file '${missing}'`);
   });
 
   it('should return exclude patterns from config file', () => {
@@ -104,5 +105,51 @@ describe('loadFullConfig', () => {
     writeFileSync(tempConfigPath, JSON.stringify(config));
     const { excludePatterns } = loadFullConfig({ config: tempConfigPath });
     expect(excludePatterns).toEqual([]);
+  });
+
+  const warningsFor = (config: unknown): string[] => {
+    writeFileSync(tempConfigPath, JSON.stringify(config));
+    return loadFullConfig({ config: tempConfigPath }).warnings;
+  };
+
+  it('warns once per unknown key and names it', () => {
+    const warnings = warningsFor({
+      formatMultiLineJxs: { enabled: false },
+      formatMultiLineJsx: { indentSzie: 4 },
+      formatHtmlBlocksInMdx: { formatterConfig: { tabWdith: 4 } },
+    });
+
+    expect(warnings).toHaveLength(3);
+    expect(warnings[0]).toContain('"formatMultiLineJxs"');
+    expect(warnings[1]).toContain('"formatMultiLineJsx.indentSzie"');
+    expect(warnings[2]).toContain('"formatHtmlBlocksInMdx.formatterConfig.tabWdith"');
+  });
+
+  it.each([
+    'tighten-list-continuations',
+    'tighten-list-item-spacing',
+    'recover-escaped-code-in-lists',
+    'recover-escaped-tables-in-lists',
+    'recover-escaped-paragraphs-in-lists',
+  ])('warns about an invalid value of %s', (key) => {
+    const warnings = warningsFor({ [key]: 'on' });
+
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain(`invalid value "on" for "${key}"`);
+    expect(warningsFor({ [key]: 'aggressive' })).toEqual([]);
+  });
+
+  it('accepts every documented key without warnings', () => {
+    const warnings = warningsFor({
+      $schema: './schema.json',
+      exclude: [],
+      ...formatterSettings,
+      formatMultiLineJsx: { indentType: 'space' },
+      indentJsxContent: { indentType: 'space' },
+      'recover-escaped-code-in-lists': 'safe',
+      'recover-escaped-paragraphs-in-lists': 'heuristic',
+    });
+
+    expect(warnings).toEqual([]);
   });
 });

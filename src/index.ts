@@ -3,10 +3,9 @@
  * Uses the Rust napi formatter as the sole formatting engine.
  */
 
-import { promises as fs } from 'fs';
 import { loadConfig } from './load-config.js';
 import { detectMdx } from './detect-mdx.js';
-import { nativeFormat, nativeDryRunReport } from './rust-formatter.js';
+import { fileNeedsFormatting, formatContent, reportContent, writeFormattedFile } from './engine.js';
 import type { DryRunReportEntry } from './rust-formatter.js';
 import { formatterSettings } from './settings.js';
 import type { FormatOptions } from './types.js';
@@ -18,9 +17,7 @@ export type { DryRunReportEntry };
  * Format markdown/MDX content using the Rust formatter.
  */
 export async function format(content: string, options: FormatOptions = {}): Promise<string> {
-  const settings = loadConfig(options);
-  const settingsJson = JSON.stringify(settings);
-  return nativeFormat(content, settingsJson);
+  return formatContent(content, loadConfig(options));
 }
 
 /**
@@ -29,31 +26,22 @@ export async function format(content: string, options: FormatOptions = {}): Prom
  * Useful for mocking the WASM module in Node.js test environments.
  */
 export function formatSync(content: string): string {
-  return nativeFormat(content, JSON.stringify(formatterSettings));
+  return formatContent(content, formatterSettings);
 }
 
 /**
- * Format a file and write it back if changed
+ * Format a file and write it back if changed.
+ * Rejects, leaving the file untouched, when it is not valid UTF-8.
  */
 export async function formatFile(filePath: string, options: FormatOptions = {}): Promise<boolean> {
-  const content = await fs.readFile(filePath, 'utf-8');
-  const formatted = await format(content, options);
-
-  if (content !== formatted) {
-    await fs.writeFile(filePath, formatted, 'utf-8');
-    return true;
-  }
-
-  return false;
+  return writeFormattedFile(filePath, loadConfig(options));
 }
 
 /**
- * Check if a file needs formatting
+ * Check if a file needs formatting. Rejects when it is not valid UTF-8.
  */
 export async function checkFile(filePath: string, options: FormatOptions = {}): Promise<boolean> {
-  const content = await fs.readFile(filePath, 'utf-8');
-  const formatted = await format(content, options);
-  return content !== formatted;
+  return fileNeedsFormatting(filePath, loadConfig(options));
 }
 
 /**
@@ -65,8 +53,7 @@ export async function checkFile(filePath: string, options: FormatOptions = {}): 
  * programmatically.
  */
 export function dryRunReport(content: string, options: FormatOptions = {}): DryRunReportEntry[] {
-  const settings = loadConfig(options);
-  return nativeDryRunReport(content, JSON.stringify(settings));
+  return reportContent(content, loadConfig(options));
 }
 
 export default {

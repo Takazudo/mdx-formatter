@@ -45,10 +45,10 @@ jobs:
       contents: read
       actions: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_RELEASE_VERSION }}
       - name: Refuse to overlap any active Release run
@@ -70,11 +70,11 @@ jobs:
       actions: read
       id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       # No registry-url: setup-node would write an npmrc expecting NODE_AUTH_TOKEN.
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_RELEASE_VERSION }}
       - name: Pin npm for OIDC dist-tag

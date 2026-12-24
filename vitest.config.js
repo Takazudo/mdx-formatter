@@ -4,12 +4,6 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'node',
-    exclude: [
-      ...configDefaults.exclude,
-      'test/rust-formatter.test.ts',
-      'test/rust-passthrough.test.ts',
-      'worktrees/**',
-      'doc/**',
-    ],
+    exclude: [...configDefaults.exclude, 'worktrees/**', 'doc/**'],
   },
 });
