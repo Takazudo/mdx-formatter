@@ -40,14 +40,6 @@ export default defineConfig({
     imageEnlarge: true,
     dynamicPageTransition: true,
     docHistory: true,
-    versions: [
-      {
-        slug: "0x",
-        label: "0.x (TypeScript engine)",
-        docsDir: "src/content/docs-v-0x",
-        banner: "unmaintained",
-      },
-    ],
     docSources: [
       {
         id: "claude",
@@ -95,9 +87,6 @@ export default defineConfig({
         label: "Playground",
         path: "/docs/playground",
         categoryMatch: "playground",
-        // The interactive playground is only available for the current WASM
-        // formatter, so archived-version navigation must stay on latest.
-        versioned: false,
       },
       {
         label: "Formatting",
@@ -123,15 +112,9 @@ export default defineConfig({
         label: "Claude",
         path: "/docs/claude",
         categoryMatch: "claude",
-        // Generated Claude resources describe the current repository only.
-        versioned: false,
       },
     ],
     headerRightItems: [
-      {
-        type: "component",
-        component: "version-switcher",
-      },
       {
         type: "component",
         component: "github-link",
