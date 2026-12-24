@@ -8,7 +8,7 @@
 #
 # Jobs, each with only what it needs:
 #   gate     contents/actions read. Must be main's copy of this file. version,
-#            five-package lockstep, lockfile and changelog at sha; sha on main;
+#            package lockstep, lockfile and changelog at sha; sha on main;
 #            ci.yml push run green for exactly sha; tag absent or already at
 #            sha; npm readable (unknown -> exit 3, never "unpublished") and no
 #            regression; no npm version or GitHub Release without its tag.

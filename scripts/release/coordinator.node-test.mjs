@@ -24,6 +24,7 @@ const TAG = `v${VERSION}`;
 const natives = {
   '@takazudo/mdx-formatter-darwin-arm64': 'npm/darwin-arm64',
   '@takazudo/mdx-formatter-darwin-x64': 'npm/darwin-x64',
+  '@takazudo/mdx-formatter-linux-arm64-gnu': 'npm/linux-arm64-gnu',
   '@takazudo/mdx-formatter-linux-x64-gnu': 'npm/linux-x64-gnu',
   '@takazudo/mdx-formatter-win32-x64-msvc': 'npm/win32-x64-msvc',
 };
@@ -45,7 +46,8 @@ function sourceFiles(version = VERSION, overrides = {}) {
       .join('')}`,
     [`doc/src/content/docs/changelog/v${version}.mdx`]: `---\ntitle: 'v${version}'\n---\n\n# v${version}\n\nReleased: 2026-11-13\n\n## Bug Fixes\n\n- Fix (abc)\n`,
   };
-  for (const [n, d] of Object.entries(natives))
+  const all = { ...natives, '@takazudo/mdx-formatter-wasm': 'npm/wasm' };
+  for (const [n, d] of Object.entries(all))
     files[`${d}/package.json`] = JSON.stringify({ name: n, version });
   return { ...files, ...overrides };
 }
@@ -296,6 +298,51 @@ test('registry unknown is inconclusive, never unpublished, and regressions or an
       sha: SHA,
     }),
     /Release for v1.3.1 exists without the tag/,
+  );
+});
+
+test('the first release with a new package is not a regression, but a missing package stops it', async () => {
+  const wasm = '@takazudo/mdx-formatter-wasm';
+  const arm = '@takazudo/mdx-formatter-linux-arm64-gnu';
+  const first = fakeRegistry();
+  first.state.get(wasm).tags = { latest: '1.0.0' };
+  for (const latest of ['0.0.1', '0.0.0-stage']) {
+    first.state.get(arm).tags = { latest };
+    const gate = await coordinateGate(fakeIo({ registry: first }), { version: VERSION, sha: SHA });
+    assert.equal(gate.registry.summary, 'absent');
+    assert.equal(gate.registry.tagsSynced, false);
+  }
+  const missing = {
+    ...first,
+    async versionInfo(pkg) {
+      if (pkg === arm || pkg === wasm) throw new RegistryUnknownError(`${pkg}: HTTP 404`);
+      return first.versionInfo(pkg);
+    },
+  };
+  await assert.rejects(
+    coordinateGate(fakeIo({ registry: missing }), { version: VERSION, sha: SHA }),
+    (e) =>
+      e.code === 'REGISTRY_UNKNOWN' &&
+      e.inconclusive &&
+      e.message.includes(`${arm}: HTTP 404`) &&
+      e.message.includes(`${wasm}: HTTP 404`),
+  );
+});
+
+test('the WASM package must be in lockstep and may not be a dependency of the root', () => {
+  const stale = sourceFiles();
+  stale['npm/wasm/package.json'] = JSON.stringify({
+    name: '@takazudo/mdx-formatter-wasm',
+    version: '1.0.0',
+  });
+  assert.match(checkSourceAt(fakeIo({ files: stale }), SHA, VERSION).join(), /npm\/wasm/);
+  const dependent = sourceFiles();
+  const root = JSON.parse(dependent['package.json']);
+  root.optionalDependencies['@takazudo/mdx-formatter-wasm'] = `workspace:${VERSION}`;
+  dependent['package.json'] = JSON.stringify(root);
+  assert.match(
+    checkSourceAt(fakeIo({ files: dependent }), SHA, VERSION).join(),
+    /exactly the 5 platform packages/,
   );
 });
 

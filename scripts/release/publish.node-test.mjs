@@ -8,11 +8,11 @@ const SHA = 'c'.repeat(40);
 const VERSION = '1.3.1';
 const instant = { attempts: 3, wait: async () => {} };
 const root = packages[0];
-const natives = packages.slice(1);
+const dependencies = packages.slice(1);
 const manifest = {
   version: VERSION,
   sha: SHA,
-  packages: [...natives, root].map((name) => ({
+  packages: [...dependencies, root].map((name) => ({
     name,
     file: `${name.replace(/\W/g, '_')}.tgz`,
     integrity: `sha512-${name}`,
@@ -109,14 +109,14 @@ const realManifest = {
 function publisher(npm, m = realManifest) {
   return (file) => {
     const entry = m.packages.find((p) => file.endsWith(p.file));
-    // The root must never be uploaded before all four natives are visible.
+    // The root must never be uploaded before the other packages are visible.
     if (entry.name === root)
-      for (const n of natives) assert.ok(npm.state.get(n).info, `${n} visible before root`);
+      for (const n of dependencies) assert.ok(npm.state.get(n).info, `${n} visible before root`);
     npm.upload(entry.name, entry.integrity);
   };
 }
 
-test('publishes natives first, root last, then moves latest and next on all five', async () => {
+test('publishes the root last, then moves latest and next on every package', async () => {
   const npm = registry();
   const { publishedHere } = await publishRelease({
     registry: npm,
@@ -129,9 +129,9 @@ test('publishes natives first, root last, then moves latest and next on all five
   });
   assert.deepEqual(
     npm.events.filter(([k]) => k === 'publish').map(([, n]) => n),
-    [...natives, root],
+    [...dependencies, root],
   );
-  assert.deepEqual(publishedHere, [...natives, root]);
+  assert.deepEqual(publishedHere, [...dependencies, root]);
   for (const p of packages)
     assert.deepEqual(npm.state.get(p).tags, { latest: VERSION, next: VERSION });
   const evidence = await verifyRelease(npm, {
@@ -141,12 +141,30 @@ test('publishes natives first, root last, then moves latest and next on all five
     publishedHere,
     retryOptions: instant,
   });
-  assert.equal(evidence.length, 5);
+  assert.equal(evidence.length, 7);
+});
+
+test('first release of a new package: no next tag and an older line are fine', async () => {
+  const npm = registry();
+  npm.state.get('@takazudo/mdx-formatter-wasm').tags = { latest: '1.0.0' };
+  npm.state.get('@takazudo/mdx-formatter-linux-arm64-gnu').tags = { latest: '0.0.1' };
+  const { publishedHere } = await publishRelease({
+    registry: npm,
+    version: VERSION,
+    sha: SHA,
+    manifest: realManifest,
+    dir: '/t',
+    npmPublish: publisher(npm),
+    retryOptions: instant,
+  });
+  assert.equal(publishedHere.length, 7);
+  for (const p of packages)
+    assert.deepEqual(npm.state.get(p).tags, { latest: VERSION, next: VERSION });
 });
 
 test('partial resume skips identical bytes and stops on different bytes', async () => {
   const same = registry({
-    published: { [natives[0]]: { integrity: b64(natives[0]), oidc: true } },
+    published: { [dependencies[0]]: { integrity: b64(dependencies[0]), oidc: true } },
   });
   const r = await publishRelease({
     registry: same,
@@ -157,9 +175,9 @@ test('partial resume skips identical bytes and stops on different bytes', async 
     npmPublish: publisher(same),
     retryOptions: instant,
   });
-  assert.ok(!r.publishedHere.includes(natives[0]));
+  assert.ok(!r.publishedHere.includes(dependencies[0]));
   const rebuilt = registry({
-    published: { [natives[0]]: { integrity: b64('older build'), oidc: true } },
+    published: { [dependencies[0]]: { integrity: b64('older build'), oidc: true } },
   });
   await assert.rejects(
     publishRelease({

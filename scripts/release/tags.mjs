@@ -1,6 +1,13 @@
 import { execFileSync } from 'node:child_process';
+import { packages } from './package-list.mjs';
 
-export const packages = [
+export { packages };
+
+/**
+ * repair-tags.yml restores the state of an incident from September 2026, which
+ * only these packages have. Do not add newer packages here.
+ */
+export const repairPackages = [
   '@takazudo/mdx-formatter',
   '@takazudo/mdx-formatter-darwin-arm64',
   '@takazudo/mdx-formatter-darwin-x64',
@@ -64,7 +71,7 @@ export function initialPublishTag(version) {
 /**
  * The registry state of one package could not be established (network error,
  * auth failure, 429/5xx, malformed JSON, or an unexpected 404 for a package
- * that has been public for years). Callers must treat this as "unknown" and
+ * that must already exist). Callers must treat this as "unknown" and
  * stop; it is never evidence that a version is unpublished.
  */
 export class RegistryUnknownError extends Error {
@@ -103,8 +110,8 @@ export function npmRegistry({
       });
     }
     if (response.status !== 200) {
-      // All five packages have been public since 1.x, so 404 here is a
-      // registry/proxy fault rather than "nothing published".
+      // Every package must exist on npm before a release (trusted publishing
+      // needs that), so 404 is never read as "nothing published".
       throw new RegistryUnknownError(`${pkg}: registry answered HTTP ${response.status}`);
     }
     let doc;
@@ -328,7 +335,7 @@ export async function repairLatest(
   if (parseVersion(target).prerelease) throw new Error(`Repair target must be stable: ${target}`);
   const snapshots = new Map();
   // Validate every package and the full plan before the first write.
-  for (const pkg of packages) {
+  for (const pkg of repairPackages) {
     const versions = await registry.versions(pkg);
     const stable = versions
       .filter((version) => !parseVersion(version).prerelease)
@@ -345,7 +352,7 @@ export async function repairLatest(
   }
   const changed = [];
   try {
-    for (const pkg of packages) {
+    for (const pkg of repairPackages) {
       const baseline = snapshots.get(pkg);
       const freshStable = (await registry.versions(pkg))
         .filter((version) => !parseVersion(version).prerelease)
@@ -371,7 +378,7 @@ export async function repairLatest(
       await waitForLatest(registry, pkg, target, baseline.next, retryOptions);
     }
     if (!dryRun) {
-      for (const pkg of packages) {
+      for (const pkg of repairPackages) {
         await waitForLatest(registry, pkg, target, snapshots.get(pkg).next, retryOptions);
       }
     }

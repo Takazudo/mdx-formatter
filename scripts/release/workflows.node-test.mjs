@@ -4,15 +4,16 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import yaml from 'js-yaml';
+import { NATIVES, WASM } from './package-list.mjs';
 
 const read = (name) =>
   readFileSync(new URL(`../../.github/workflows/${name}`, import.meta.url), 'utf8');
 const load = (name) => yaml.load(read(name));
 
-const tokenPattern = /NPM_TOKEN|NODE_AUTH_TOKEN|_authToken|npm whoami/;
+const tokenPattern = /NPM_TOKEN|NPM_STAGE_TOKEN|NODE_AUTH_TOKEN|_authToken|npm whoami/;
 
-test('release.yml and repair-tags.yml carry no npm token, token guard or fallback', () => {
-  for (const name of ['release.yml', 'repair-tags.yml']) {
+test('release, repair and coordinator workflows carry no npm token or fallback', () => {
+  for (const name of ['release.yml', 'repair-tags.yml', 'release-coordinator.yml']) {
     const lines = read(name)
       .split('\n')
       .filter((line) => !/^\s*#/.test(line));
@@ -39,7 +40,12 @@ const repair = () => load('repair-tags.yml');
 const steps = (wf) => Object.values(wf.jobs).flatMap((job) => job.steps ?? []);
 
 test('workflow inputs and job outputs never reach shell through ${{ }} interpolation', () => {
-  for (const name of ['release.yml', 'repair-tags.yml', 'release-coordinator.yml']) {
+  for (const name of [
+    'release.yml',
+    'repair-tags.yml',
+    'release-coordinator.yml',
+    'bootstrap-arm-package.yml',
+  ]) {
     for (const step of steps(load(name))) {
       if (!step.run) continue;
       assert.doesNotMatch(
@@ -63,7 +69,11 @@ test('publish happens only on a real tag run, after pack, with pinned npm and no
       job.if,
       /needs\.pack\.result == 'skipped' && needs\.gate\.outputs\.build != 'true'/,
     );
-  assert.deepEqual(publish.needs, ['gate', 'pack']);
+  assert.deepEqual(publish.needs, ['gate', 'pack', 'smoke-arm']);
+  // Nothing is uploaded, and no Release is made, from tarballs that failed on ARM.
+  for (const job of [publish, wf.jobs.finalize])
+    assert.match(job.if, /\(needs\.smoke-arm\.result == 'success' \|\|/);
+  assert.match(wf.jobs['smoke-arm']['runs-on'], /-arm$/);
   assert.deepEqual(wf.jobs.pack.needs, ['gate', 'build']);
   assert.equal(publish.environment, undefined);
   for (const job of ['publish', 'pack']) {
@@ -88,7 +98,7 @@ test('publish happens only on a real tag run, after pack, with pinned npm and no
 test('finalize alone writes contents, after publish or a finalize-only run', () => {
   const wf = release();
   assert.deepEqual(wf.jobs.finalize.permissions, { contents: 'write' });
-  for (const id of ['gate', 'build', 'pack', 'publish'])
+  for (const id of ['gate', 'build', 'pack', 'smoke-arm', 'publish'])
     assert.notEqual(wf.jobs[id].permissions.contents, 'write', id);
   assert.match(
     wf.jobs.finalize.if,
@@ -136,4 +146,26 @@ test('coordinator: dry run by default, least privilege per job, no npm access', 
     read('release-coordinator.yml').replace(/^\s*#.*$/gm, ''),
     /npm (publish|dist-tag)|id-token/,
   );
+});
+
+test('release.yml builds every packed binary and the WASM files', () => {
+  const targets = release().jobs.build.strategy.matrix.settings.map((s) => `bindings-${s.target}`);
+  const expected = [...NATIVES.map((n) => n.artifact.split('/')[0]), WASM.artifact];
+  assert.deepEqual(targets.sort(), expected.sort());
+});
+
+test('bootstrap: manual, dry run by default, no OIDC, token only in the staging step', () => {
+  const wf = load('bootstrap-arm-package.yml');
+  assert.deepEqual(Object.keys(wf.on), ['workflow_dispatch']);
+  assert.equal(wf.on.workflow_dispatch.inputs.dry_run.default, true);
+  assert.deepEqual(wf.permissions, { contents: 'read' });
+  for (const job of Object.values(wf.jobs)) assert.equal(job.permissions, undefined);
+  const withSecret = steps(wf).filter((s) => JSON.stringify(s).includes('secrets.'));
+  assert.deepEqual(
+    withSecret.map((s) => s.name),
+    ['Stage'],
+  );
+  assert.equal(withSecret[0].if, 'inputs.dry_run == false');
+  assert.equal(read('bootstrap-arm-package.yml').match(/secrets\./g).length, 1);
+  for (const step of steps(wf)) assert.doesNotMatch(step.run ?? '', /npm publish|npm dist-tag/);
 });

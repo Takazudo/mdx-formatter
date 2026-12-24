@@ -2,9 +2,9 @@
 /**
  * sync-napi-versions.mjs
  *
- * Keep npm/<platform>/package.json version fields and root
- * optionalDependencies entries (prefixed with @takazudo/mdx-formatter-)
- * in lockstep with the root package.json version.
+ * Keep npm/<dir>/package.json version fields (platform packages and the WASM
+ * package) and the root's optionalDependencies on the platform packages in
+ * lockstep with the root package.json version.
  *
  * Usage:
  *   node scripts/sync-napi-versions.mjs
@@ -20,10 +20,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-
-const PLATFORMS = ['darwin-arm64', 'darwin-x64', 'linux-x64-gnu', 'win32-x64-msvc'];
-
-const OPTIONAL_DEP_PREFIX = '@takazudo/mdx-formatter-';
+import { NATIVES, WASM } from './release/package-list.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -73,18 +70,18 @@ function main() {
 
   process.stdout.write(`sync-napi-versions: root version = ${rootVersion}\n`);
 
-  // 1. Rewrite npm/<platform>/package.json version fields.
-  for (const platform of PLATFORMS) {
-    const pkgPath = resolve(repoRoot, 'npm', platform, 'package.json');
+  // 1. Rewrite npm/<dir>/package.json version fields.
+  for (const { dir } of [...NATIVES, WASM]) {
+    const pkgPath = resolve(repoRoot, dir, 'package.json');
     const { raw, data: pkg } = readJson(pkgPath);
     const previousVersion = pkg.version;
     pkg.version = rootVersion;
     const nextRaw = stringifyJson(pkg);
     writeOrRecord(pkgPath, nextRaw, raw);
-    process.stdout.write(`  npm/${platform}/package.json: ${previousVersion} -> ${rootVersion}\n`);
+    process.stdout.write(`  ${dir}/package.json: ${previousVersion} -> ${rootVersion}\n`);
   }
 
-  // 2. Rewrite root optionalDependencies entries matching the prefix.
+  // 2. Rewrite root optionalDependencies entries of the platform packages.
   // Pinned workspace:X.Y.Z specifiers: resolvable from the local workspace at
   // bump time (the registry versions don't exist yet), rewritten to plain
   // exact versions by `pnpm publish` when the root package is packed.
@@ -95,7 +92,7 @@ function main() {
   process.stdout.write(`  optionalDependencies:\n`);
   if (optionalDeps && typeof optionalDeps === 'object') {
     for (const key of Object.keys(optionalDeps)) {
-      if (!key.startsWith(OPTIONAL_DEP_PREFIX)) continue;
+      if (!NATIVES.some((n) => n.name === key)) continue;
       const previousValue = optionalDeps[key];
       optionalDeps[key] = `workspace:${rootVersion}`;
       process.stdout.write(`    ${key}: ${previousValue} -> workspace:${rootVersion}\n`);

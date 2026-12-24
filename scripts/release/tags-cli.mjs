@@ -102,13 +102,23 @@ try {
       });
       console.log(JSON.stringify(manifest, null, 2));
       const smoke = smokeTestPacked(flags.out, manifest);
-      console.log(`Packed install smoke test passed in ${smoke.work}`);
+      console.log(`Packed install smoke test passed with ${smoke.native} in ${smoke.work}`);
       io.summary(
         [
           '### Packed tarballs',
           ...manifest.packages.map((p) => `- \`${p.name}\` ${p.file} \`${p.integrity}\``),
         ].join('\n'),
       );
+      break;
+    }
+    case 'smoke': {
+      const dir = need(flags, 'dir');
+      const manifest = loadVerifiedManifest(dir, {
+        version: need(flags, 'version'),
+        sha: need(flags, 'sha'),
+      });
+      const smoke = smokeTestPacked(dir, manifest);
+      console.log(`Packed install smoke test passed with ${smoke.native} in ${smoke.work}`);
       break;
     }
     case 'publish': {
@@ -215,7 +225,7 @@ try {
     }
     default:
       throw new ReleaseError(
-        'Usage: tags-cli.mjs release-gate|gate|pack|publish|verify|finalize|coordinate-gate|coordinate-tag|coordinate-dispatch|sync|repair|channel',
+        'Usage: tags-cli.mjs release-gate|gate|pack|smoke|publish|verify|finalize|coordinate-gate|coordinate-tag|coordinate-dispatch|sync|repair|channel',
         { code: 'USAGE' },
       );
   }

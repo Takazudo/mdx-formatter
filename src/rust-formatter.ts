@@ -29,6 +29,7 @@ export interface DryRunReportEntry {
 const PLATFORM_PACKAGES: Record<string, string> = {
   'darwin-arm64': '@takazudo/mdx-formatter-darwin-arm64',
   'darwin-x64': '@takazudo/mdx-formatter-darwin-x64',
+  'linux-arm64': '@takazudo/mdx-formatter-linux-arm64-gnu',
   'linux-x64': '@takazudo/mdx-formatter-linux-x64-gnu',
   'win32-x64': '@takazudo/mdx-formatter-win32-x64-msvc',
 };
@@ -38,10 +39,18 @@ interface NativeModule {
   dryRunReport?: NativeDryRunReport;
 }
 
+/** The Linux binaries need glibc. Node.js reports its version only where it runs on glibc. */
+function runsOnMusl(): boolean {
+  if (platform() !== 'linux') return false;
+  const report = process.report.getReport() as { header?: { glibcVersionRuntime?: string } };
+  return report.header?.glibcVersionRuntime === undefined;
+}
+
 /** Parameters exist so tests can simulate other platforms and broken installs. */
 export function loadNativeModule(
   load: (id: string) => unknown = require,
   target = `${platform()}-${arch()}`,
+  isMusl: () => boolean = runsOnMusl,
 ): NativeModule {
   // In the repo, prefer a freshly built local native module so tests exercise
   // the code from the current checkout instead of the last published binary.
@@ -52,19 +61,20 @@ export function loadNativeModule(
     localError = error;
   }
 
-  const supported = `Supported platforms: ${Object.keys(PLATFORM_PACKAGES).join(', ')}.`;
+  const supported = `Supported platforms: ${Object.keys(PLATFORM_PACKAGES).join(', ')} (Linux: glibc only).`;
+  const unsupported = (name: string, cause: unknown): Error =>
+    new Error(`mdx-formatter has no native module for ${name}. ${supported}`, { cause });
   const packageName = Object.hasOwn(PLATFORM_PACKAGES, target)
     ? PLATFORM_PACKAGES[target]
     : undefined;
   if (packageName === undefined) {
-    throw new Error(`mdx-formatter has no native module for ${target}. ${supported}`, {
-      cause: localError,
-    });
+    throw unsupported(target, localError);
   }
 
   try {
     return load(packageName) as NativeModule;
   } catch (cause) {
+    if (target.startsWith('linux-') && isMusl()) throw unsupported(`${target} with musl`, cause);
     const reason = (cause instanceof Error ? cause.message : String(cause)).split('\n')[0];
     throw new Error(
       [

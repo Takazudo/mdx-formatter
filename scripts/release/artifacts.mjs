@@ -1,4 +1,4 @@
-// Pack the five release tarballs once, verify them, and record their
+// Pack the release tarballs once, verify them, and record their
 // integrity in a manifest. The publish job uploads exactly these files.
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -12,51 +12,18 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { NATIVES, ROOT_PACKAGE, WASM, publishOrder } from './package-list.mjs';
 
-export const ROOT_PACKAGE = '@takazudo/mdx-formatter';
 export const MANIFEST_FILE = 'release-manifest.json';
-
-// Machine codes: Mach-O cputype, ELF e_machine, PE Machine.
-export const NATIVES = [
-  {
-    dir: 'npm/darwin-arm64',
-    name: '@takazudo/mdx-formatter-darwin-arm64',
-    os: 'darwin',
-    cpu: 'arm64',
-    artifact: 'bindings-aarch64-apple-darwin/mdx-formatter-napi.darwin-arm64.node',
-    format: 'macho',
-  },
-  {
-    dir: 'npm/darwin-x64',
-    name: '@takazudo/mdx-formatter-darwin-x64',
-    os: 'darwin',
-    cpu: 'x64',
-    artifact: 'bindings-x86_64-apple-darwin/mdx-formatter-napi.darwin-x64.node',
-    format: 'macho',
-  },
-  {
-    dir: 'npm/linux-x64-gnu',
-    name: '@takazudo/mdx-formatter-linux-x64-gnu',
-    os: 'linux',
-    cpu: 'x64',
-    artifact: 'bindings-x86_64-unknown-linux-gnu/mdx-formatter-napi.linux-x64-gnu.node',
-    format: 'elf',
-  },
-  {
-    dir: 'npm/win32-x64-msvc',
-    name: '@takazudo/mdx-formatter-win32-x64-msvc',
-    os: 'win32',
-    cpu: 'x64',
-    artifact: 'bindings-x86_64-pc-windows-msvc/mdx-formatter-napi.win32-x64-msvc.node',
-    format: 'pe',
-  },
-];
 
 export function integrityOf(buffer) {
   return `sha512-${createHash('sha512').update(buffer).digest('base64')}`;
 }
 
-/** Identify a native module by its header: { format, arch } or null. */
+/**
+ * Identify a native module by its header: { format, arch } or null.
+ * Machine codes: Mach-O cputype, ELF e_machine, PE Machine.
+ */
 export function binaryFormat(buf) {
   if (!buf || buf.length < 64) return null;
   if (buf.readUInt32LE(0) === 0xfeedfacf) {
@@ -83,6 +50,35 @@ export function binaryFormat(buf) {
     };
   }
   return null;
+}
+
+/**
+ * Newest glibc symbol version a binary asks for, as [major, minor] or null.
+ * Reads the GLIBC_x.y names of its version table, as `objdump -T` prints them.
+ */
+export function requiredGlibc(binary) {
+  let newest = null;
+  for (const [, major, minor] of binary.toString('latin1').matchAll(/GLIBC_(\d+)\.(\d+)/g)) {
+    const found = [Number(major), Number(minor)];
+    if (!newest || compareGlibc(found, newest) > 0) newest = found;
+  }
+  return newest;
+}
+
+function compareGlibc(a, b) {
+  return a[0] - b[0] || a[1] - b[1];
+}
+
+/** The ARM build must run on every system the x64 build runs on. */
+export function checkGlibc(binaries) {
+  const x64 = requiredGlibc(binaries.x64);
+  const arm64 = requiredGlibc(binaries.arm64);
+  if (!x64 || !arm64) return ['no glibc symbol versions found in a Linux binary'];
+  if (compareGlibc(arm64, x64) > 0)
+    return [
+      `linux-arm64 needs glibc ${arm64.join('.')}, but linux-x64 needs only ${x64.join('.')}`,
+    ];
+  return [];
 }
 
 function hasWorkspaceProtocol(value) {
@@ -157,6 +153,28 @@ export function checkNativePackage(spec, manifest, entries, binary, version) {
   return problems;
 }
 
+/** Problems with the packed WASM package (empty list = OK). */
+export function checkWasmPackage(manifest, entries, version) {
+  const problems = [];
+  if (manifest.name !== WASM.name) problems.push(`name is ${manifest.name}`);
+  if (manifest.version !== version)
+    problems.push(`version is ${manifest.version}, expected ${version}`);
+  if (manifest.type !== 'module') problems.push(`type is ${manifest.type}`);
+  if (manifest.main !== 'mdx_formatter_wasm.js') problems.push(`main is ${manifest.main}`);
+  if (manifest.types !== 'mdx_formatter_wasm.d.ts') problems.push(`types is ${manifest.types}`);
+  if (manifest.license !== 'MIT') problems.push(`license is ${manifest.license}`);
+  // npm refuses provenance when this does not name the building repository.
+  if (manifest.repository?.url !== 'git+https://github.com/Takazudo/mdx-formatter.git')
+    problems.push(`repository is ${manifest.repository?.url}`);
+  const expected = ['LICENSE', 'README.md', 'package.json', ...WASM.files]
+    .map((f) => `package/${f}`)
+    .sort();
+  const files = [...entries].sort();
+  if (JSON.stringify(files) !== JSON.stringify(expected))
+    problems.push(`tarball contains ${files.join(', ')}`);
+  return problems;
+}
+
 function run(cmd, args, opts = {}) {
   return execFileSync(cmd, args, {
     encoding: 'utf8',
@@ -186,7 +204,7 @@ function packInto(cwd, out, tool) {
 }
 
 /**
- * Copy the four native binaries into npm/*, pack natives with npm and the root
+ * Copy the built binaries into npm/*, pack those packages with npm and the root
  * with pnpm (which rewrites workspace:X.Y.Z to X.Y.Z), verify every tarball and
  * write release-manifest.json. The root build (tsc) and tests must already
  * have run against the shipped Linux binary.
@@ -204,6 +222,9 @@ export function packRelease({
   if (readdirSync(out).length) throw new Error(`${out} must be empty`);
   const problems = [];
   const entries = [];
+  const linuxBinaries = {};
+  const record = (name, file) =>
+    entries.push({ name, file: file.split('/').pop(), integrity: integrityOf(readFileSync(file)) });
   for (const spec of NATIVES) {
     copyFileSync(join(bindings, spec.artifact), join(root, spec.dir, 'mdx-formatter-napi.node'));
     const file = packInto(resolve(root, spec.dir), resolve(out), 'npm');
@@ -213,22 +234,27 @@ export function packRelease({
         (p) => `${spec.name}: ${p}`,
       ),
     );
-    entries.push({
-      name: spec.name,
-      file: file.split('/').pop(),
-      integrity: integrityOf(readFileSync(file)),
-    });
+    if (spec.os === 'linux') linuxBinaries[spec.cpu] = t.binary;
+    record(spec.name, file);
   }
+  problems.push(...checkGlibc(linuxBinaries));
+
+  for (const name of WASM.files)
+    copyFileSync(join(bindings, WASM.artifact, name), join(root, WASM.dir, name));
+  copyFileSync(join(root, 'LICENSE'), join(root, WASM.dir, 'LICENSE'));
+  const wasmFile = packInto(resolve(root, WASM.dir), resolve(out), 'npm');
+  const wasm = readTarball(wasmFile);
+  problems.push(
+    ...checkWasmPackage(wasm.manifest, wasm.entries, version).map((p) => `${WASM.name}: ${p}`),
+  );
+  record(WASM.name, wasmFile);
+
   const rootFile = packInto(resolve(root), resolve(out), 'pnpm');
   const t = readTarball(rootFile);
   problems.push(
     ...checkRootPackage(t.manifest, t.entries, version).map((p) => `${ROOT_PACKAGE}: ${p}`),
   );
-  entries.push({
-    name: ROOT_PACKAGE,
-    file: rootFile.split('/').pop(),
-    integrity: integrityOf(readFileSync(rootFile)),
-  });
+  record(ROOT_PACKAGE, rootFile);
   if (problems.length)
     throw new Error(`Packed tarballs failed verification:\n- ${problems.join('\n- ')}`);
   const manifest = { version, sha, runId, runAttempt, packages: entries };
@@ -243,9 +269,10 @@ export function loadVerifiedManifest(dir, { version, sha }) {
     throw new Error(`manifest version ${manifest.version} != ${version}`);
   if (manifest.sha !== sha) throw new Error(`manifest sha ${manifest.sha} != ${sha}`);
   const names = manifest.packages.map((p) => p.name);
-  const expected = [...NATIVES.map((n) => n.name), ROOT_PACKAGE];
-  if (JSON.stringify(names) !== JSON.stringify(expected))
-    throw new Error(`manifest packages are ${names.join(', ')}; expected natives then root`);
+  if (JSON.stringify(names) !== JSON.stringify(publishOrder))
+    throw new Error(
+      `manifest packages are ${names.join(', ')}; expected ${publishOrder.join(', ')}`,
+    );
   for (const entry of manifest.packages) {
     const actual = integrityOf(readFileSync(join(dir, entry.file)));
     if (actual !== entry.integrity)
@@ -254,14 +281,20 @@ export function loadVerifiedManifest(dir, { version, sha }) {
   return manifest;
 }
 
+const SAMPLE = '# Title\nText\n- a\n- b\n';
+
 /**
  * Install the packed root tarball (runtime deps from npm, optional deps
- * omitted), unpack the packed linux-x64-gnu tarball beside it, and run the
- * library and CLI from that install. Exercises the bytes that will ship.
+ * omitted), unpack this machine's packed platform tarball beside it, and run
+ * the library and CLI from that install. Then format the same text with the
+ * packed WASM package. Exercises the bytes that will ship.
  */
 export function smokeTestPacked(dir, manifest) {
-  const rootEntry = manifest.packages.find((p) => p.name === ROOT_PACKAGE);
-  const linux = manifest.packages.find((p) => p.name === '@takazudo/mdx-formatter-linux-x64-gnu');
+  const entryOf = (name) => manifest.packages.find((p) => p.name === name);
+  const rootEntry = entryOf(ROOT_PACKAGE);
+  const host = NATIVES.find((n) => n.os === process.platform && n.cpu === process.arch);
+  if (!host) throw new Error(`no platform package for ${process.platform}-${process.arch}`);
+  const native = entryOf(host.name);
   const work = mkdtempSync(join(tmpdir(), 'mdx-formatter-smoke-'));
   writeFileSync(
     join(work, 'package.json'),
@@ -282,21 +315,21 @@ export function smokeTestPacked(dir, manifest) {
       stdio: ['ignore', 'ignore', 'inherit'],
     },
   );
-  const target = join(work, 'node_modules/@takazudo/mdx-formatter-linux-x64-gnu');
+  const target = join(work, 'node_modules', host.name);
   mkdirSync(target, { recursive: true });
-  run('tar', ['-xzf', resolve(dir, linux.file), '-C', target, '--strip-components=1']);
+  run('tar', ['-xzf', resolve(dir, native.file), '-C', target, '--strip-components=1']);
   const installed = JSON.parse(
     readFileSync(join(work, 'node_modules/@takazudo/mdx-formatter/package.json'), 'utf8'),
   );
   if (installed.version !== manifest.version)
     throw new Error(`installed version ${installed.version}`);
-  writeFileSync(join(work, 'input.md'), '# Title\nText\n- a\n- b\n');
+  writeFileSync(join(work, 'input.md'), SAMPLE);
   const formatted = run(
     'node',
     [
       '--input-type=module',
       '-e',
-      "import { format } from '@takazudo/mdx-formatter'; process.stdout.write(await format('# Title\\nText\\n- a\\n- b\\n'));",
+      `import { format } from '${ROOT_PACKAGE}'; process.stdout.write(await format(${JSON.stringify(SAMPLE)}));`,
     ],
     { cwd: work },
   );
@@ -310,5 +343,45 @@ export function smokeTestPacked(dir, manifest) {
   });
   if (readFileSync(join(work, 'input.md'), 'utf8') !== formatted)
     throw new Error('CLI output differs from format()');
-  return { work, formatted };
+  if (smokeTestWasm(resolve(dir, entryOf(WASM.name).file)) !== formatted)
+    throw new Error('WASM output differs from the native output');
+  return { work, formatted, native: host.name };
+}
+
+/** Install the packed WASM package alone, format the sample and check that bad settings throw. */
+function smokeTestWasm(tarball) {
+  const work = mkdtempSync(join(tmpdir(), 'mdx-formatter-wasm-smoke-'));
+  writeFileSync(
+    join(work, 'package.json'),
+    JSON.stringify({ name: 'smoke', private: true, type: 'module' }),
+  );
+  run('npm', ['install', '--ignore-scripts', '--no-audit', '--no-fund', tarball], {
+    cwd: work,
+    stdio: ['ignore', 'ignore', 'inherit'],
+  });
+  writeFileSync(
+    join(work, 'smoke.js'),
+    `import { readFileSync } from 'node:fs';
+import init, { format, format_with_defaults } from '${WASM.name}';
+await init({
+  module_or_path: readFileSync(
+    new URL('mdx_formatter_wasm_bg.wasm', import.meta.resolve('${WASM.name}')),
+  ),
+});
+for (const settings of ['{', '{"formatMultiLineJsx": 1}']) {
+  let threw = false;
+  try {
+    format('text', settings);
+  } catch {
+    threw = true;
+  }
+  if (!threw) throw new Error(\`format() accepted the settings \${settings}\`);
+}
+const sample = ${JSON.stringify(SAMPLE)};
+const formatted = format_with_defaults(sample);
+if (format(sample, '{}') !== formatted) throw new Error('format() differs with empty settings');
+process.stdout.write(formatted);
+`,
+  );
+  return run('node', ['smoke.js'], { cwd: work });
 }

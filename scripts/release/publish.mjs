@@ -1,4 +1,4 @@
-// OIDC-only publication of the five packed tarballs, then dist-tag sync.
+// OIDC-only publication of the packed tarballs, then dist-tag sync.
 import { packages, publishExactVersion, assertNoDowngrade, synchronizeRelease } from './tags.mjs';
 import {
   readRegistryState,
@@ -46,9 +46,9 @@ export function assertNpmSupportsOidc(version) {
 }
 
 /**
- * Publish natives first, then the root, each from this run's verified
- * tarball, then move latest and next on all five.
- *   all five already published -> no upload; registry provenance must name
+ * Publish natives and WASM first, then the root, each from this run's verified
+ * tarball, then move latest and next on every package.
+ *   everything already published -> no upload; registry provenance must name
  *     this tag and commit; then only dist-tags are synchronized
  *   otherwise -> each present version must have exactly the packed bytes
  */
@@ -70,7 +70,7 @@ export async function publishRelease({
   const publishedHere = [];
   if (state.summary === 'published') {
     log(
-      `All five packages already have ${version}; verifying provenance, then synchronizing dist-tags.`,
+      `All packages already have ${version}; verifying provenance, then synchronizing dist-tags.`,
     );
     await verifyRelease(registry, {
       version,

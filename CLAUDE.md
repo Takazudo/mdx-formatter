@@ -23,5 +23,6 @@ Markdown/MDX formatter: a Rust engine (`crates/`) behind a thin TypeScript packa
 - Use `/l-make-release` for ALL releases. Never run `npm publish` or `pnpm publish` locally, and never push a release tag by hand from Claude Code Cloud
 - Authentication is npm trusted publishing (OIDC) only. Never add an npm token or a PAT
 - Stable releases only. `latest` and `next` point to the same version; never delete the `next` tag
+- Every released package is listed in `scripts/release/package-list.mjs`; `src/rust-formatter.ts`, `package.json` and the `release.yml` build matrix must match it
 - The root package must be packed with `pnpm pack`, which turns the `workspace:` specifiers into exact versions
 - Background and recovery: `scripts/release/README.md`
