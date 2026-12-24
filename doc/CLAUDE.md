@@ -12,7 +12,6 @@ Built with [zudo-doc](https://github.com/zudolab/zudo-doc) on zfb. Needs Node.js
 - `pnpm dev:network` is for trusted networks only: it also serves the git history of the docs, including unpublished local commits
 - `pnpm dev` rejects extra arguments. Pass zfb flags with `pnpm run dev:zfb -- <flags>`
 - The scaffold's `scripts/check-links.js` is not adopted, because the existing link warnings would need an allowlist first. `zfb build` is the link check
-- `src/content/docs-v-0x/` is the archived documentation of the TypeScript engine. Do not update it
 
 ## Content Conventions
 
