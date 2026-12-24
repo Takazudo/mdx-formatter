@@ -79,11 +79,11 @@ jobs:
       build: ${{ steps.gate.outputs.build }}
       publish: ${{ steps.gate.outputs.publish }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_RELEASE_VERSION }}
       - name: Gate release identity
@@ -125,7 +125,7 @@ jobs:
     runs-on: ${{ matrix.settings.host }}
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
@@ -134,7 +134,7 @@ jobs:
       - name: Build
         shell: bash
         run: ${{ matrix.settings.build }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: bindings-${{ matrix.settings.target }}
           path: mdx-formatter-napi.*.node
@@ -147,7 +147,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Verify the five packages are in lockstep (no rewrite)
@@ -156,14 +156,14 @@ jobs:
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           install_args: pnpm
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_RELEASE_VERSION }}
       - name: Pin npm
         run: |
           npm install -g "npm@${NPM_RELEASE_VERSION}"
           test "$(npm --version)" = "$NPM_RELEASE_VERSION"
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: bindings-*
           path: ${{ runner.temp }}/bindings
@@ -181,7 +181,7 @@ jobs:
           VERSION: ${{ needs.gate.outputs.version }}
           SHA: ${{ needs.gate.outputs.sha }}
         run: node scripts/release/tags-cli.mjs pack --version "$VERSION" --sha "$SHA" --out "$RUNNER_TEMP/tarballs" --bindings "$RUNNER_TEMP/bindings"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-tarballs
           path: ${{ runner.temp }}/tarballs
@@ -204,11 +204,11 @@ jobs:
     outputs:
       published_here: ${{ steps.publish.outputs.published_here }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       # No registry-url: setup-node would write an npmrc expecting NODE_AUTH_TOKEN.
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_RELEASE_VERSION }}
       - name: Pin npm for OIDC publish and dist-tag
@@ -216,7 +216,7 @@ jobs:
           npm install -g "npm@${NPM_RELEASE_VERSION}"
           test "$(npm --version)" = "$NPM_RELEASE_VERSION"
           node --version
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         if: needs.pack.result == 'success'
         with:
           name: release-tarballs
@@ -239,14 +239,14 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_RELEASE_VERSION }}
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         if: needs.pack.result == 'success'
         with:
           name: release-tarballs

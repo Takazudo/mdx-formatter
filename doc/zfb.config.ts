@@ -26,7 +26,7 @@ export default defineConfig({
     },
     metaTags: {
       description: true,
-      keywords: "mdx, md, fromatter, markdown, Node.js, Rust",
+      keywords: "mdx, md, formatter, markdown, Node.js, Rust",
       ogImage: "/img/social-card.png",
       ogSiteName: true,
       twitterCard: "summary_large_image",

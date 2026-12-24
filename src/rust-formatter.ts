@@ -108,15 +108,3 @@ export function nativeDryRunReport(content: string, settingsJson: string): DryRu
   const json = native.dryRunReport(content, settingsJson);
   return JSON.parse(json) as DryRunReportEntry[];
 }
-
-/**
- * Check if the Rust formatter is available
- */
-export function isRustFormatterAvailable(): boolean {
-  try {
-    getNativeModule();
-    return true;
-  } catch {
-    return false;
-  }
-}

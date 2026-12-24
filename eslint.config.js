@@ -27,7 +27,7 @@ export default [
     },
   },
   {
-    files: ['src/cli.ts', 'format-stdin.js', 'scripts/**/*.ts'],
+    files: ['src/cli.ts', 'format-stdin.js', 'scripts/**/*.{ts,mjs}'],
     rules: {
       'no-console': 'off',
     },
