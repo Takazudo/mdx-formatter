@@ -18,7 +18,8 @@ fn resolve_settings(settings_json: Option<String>) -> napi::Result<FormatterSett
     })
 }
 
-#[napi]
+// catch_unwind: a panic becomes a JS error instead of ending the Node process.
+#[napi(catch_unwind)]
 pub fn format(content: String, settings_json: Option<String>) -> napi::Result<String> {
     let settings = resolve_settings(settings_json)?;
     if settings.error_handling.throw_on_error {
@@ -36,7 +37,7 @@ pub fn format(content: String, settings_json: Option<String>) -> napi::Result<St
 ///      before: string[], after: string[] }`
 /// Line numbers are 0-indexed. The TS CLI converts them to 1-based when
 /// printing. Parse errors are propagated as napi errors.
-#[napi]
+#[napi(catch_unwind)]
 pub fn dry_run_report(
     content: String,
     settings_json: Option<String>,

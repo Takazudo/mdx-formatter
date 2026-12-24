@@ -871,6 +871,18 @@ Text after HTML block.
     });
   });
 
+  describe('Attribute values ending in an unterminated character reference', () => {
+    // These aborted the whole Node process inside the native module.
+    test.each([
+      '<Foo t="A&B" />',
+      '<a href="?q=1&raw">x</a>',
+      'Text <a href="?q=1&#12">x</a>',
+      "<Foo t='A&#xAF' />",
+    ])('should format %s without crashing', async (input) => {
+      expect(await format(`${input}\n`)).toBe(`${input}\n`);
+    });
+  });
+
   describe('YAML Frontmatter Formatting', () => {
     test('should format YAML frontmatter with extra blank lines', async () => {
       const input = `---
@@ -1005,7 +1017,7 @@ Content here`;
       expect(result).toBe(expected);
     });
 
-    test('should preserve hash characters in frontmatter values', async () => {
+    test('should leave frontmatter with comments unchanged', async () => {
       const input = `---
 title: My Post # Draft
 description: Section #1 of the guide
@@ -1013,15 +1025,9 @@ description: Section #1 of the guide
 
 Content`;
 
-      const expected = `---
-title: "My Post # Draft"
-description: "Section #1 of the guide"
----
-
-Content`;
-
+      // Valid YAML: ` #` starts a comment, so quoting would change the values.
       const result = await format(input, { settings: testSettings });
-      expect(result).toBe(expected);
+      expect(result).toBe(input);
     });
 
     test('should preserve date strings without converting to ISO format', async () => {
@@ -1062,21 +1068,16 @@ Content`;
       expect(result).toBe(expected);
     });
 
-    test('should auto-quote unquoted values starting with YAML indicators', async () => {
+    test('should leave frontmatter with tags unchanged', async () => {
       const input = `---
 tag: !important
 ---
 
 Content`;
 
-      const expected = `---
-tag: "!important"
----
-
-Content`;
-
+      // Valid YAML: `!important` is a tag, so quoting would change the value.
       const result = await format(input, { settings: testSettings });
-      expect(result).toBe(expected);
+      expect(result).toBe(input);
     });
 
     test('should preserve leading zeros in numeric values', async () => {

@@ -1,4 +1,6 @@
+use crate::frontmatter;
 use crate::html_formatter;
+use crate::line_endings::LineEndings;
 use crate::parser;
 use crate::types::{FormatterOperation, FormatterSettings, FormatYamlFrontmatterSetting};
 use markdown::mdast::{
@@ -212,10 +214,15 @@ fn run_convergence_loop(
 ) -> String {
     const MAX_ITERATIONS: usize = 3;
 
+    let Some(endings) = LineEndings::detect(content) else {
+        return content.to_string();
+    };
+    let normalized = endings.normalize(content);
+
     let step = |s: &str, snk: &mut dyn ReportSink| format_once(s, settings, snk);
 
-    match converge_to_fixpoint(content, MAX_ITERATIONS, sink, step) {
-        Some(fixed) => fixed,
+    match converge_to_fixpoint(&normalized, MAX_ITERATIONS, sink, step) {
+        Some(fixed) => endings.restore(content, &fixed),
         None => {
             // The loop exhausted MAX_ITERATIONS without output == previous.
             // Fail-safe: return the original input unchanged so we never emit
@@ -863,9 +870,84 @@ fn extract_attribute_expression(attr_name: &str, original_text: &str) -> Option<
     None
 }
 
+/// Slice the string-literal value of each attribute out of an opening tag,
+/// quotes included. The AST holds only decoded values (`&quot;` as `"`).
+///
+/// Returns one entry per attribute, `None` for the ones without a string value.
+/// Braces are counted plainly for the reason given on
+/// `extract_attribute_expression`.
+fn source_attribute_literals<'a>(name: &str, element_text: &'a str) -> Vec<Option<&'a str>> {
+    fn end_of_braces(text: &str) -> usize {
+        let mut depth = 0usize;
+        for (i, ch) in text.char_indices() {
+            match ch {
+                '{' => depth += 1,
+                '}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return i + 1;
+                    }
+                }
+                _ => {}
+            }
+        }
+        text.len()
+    }
+
+    let mut literals = Vec::new();
+    let mut rest = element_text
+        .trim_start_matches('<')
+        .trim_start()
+        .strip_prefix(name)
+        .unwrap_or("");
+    loop {
+        rest = rest.trim_start();
+        if rest.is_empty() || rest.starts_with(['/', '>']) {
+            return literals;
+        }
+        if rest.starts_with('{') {
+            rest = &rest[end_of_braces(rest)..];
+            literals.push(None);
+            continue;
+        }
+        let name_end = rest
+            .find(|c: char| c.is_whitespace() || matches!(c, '=' | '/' | '>' | '{'))
+            .unwrap_or(rest.len());
+        rest = &rest[name_end..];
+        let Some(value) = rest.trim_start().strip_prefix('=') else {
+            literals.push(None);
+            continue;
+        };
+        let value = value.trim_start();
+        let value_end = match value.chars().next() {
+            Some('{') => end_of_braces(value),
+            Some(quote @ ('"' | '\'')) => {
+                value[1..].find(quote).map_or(value.len(), |i| i + 2)
+            }
+            _ => return literals,
+        };
+        let (value, after) = value.split_at(value_end);
+        literals.push((!value.starts_with('{')).then_some(value));
+        rest = after;
+    }
+}
+
+/// Whether the AST attribute and the scanned source value agree on the kind.
+fn literals_match_attributes(literals: &[Option<&str>], attributes: &[AttributeContent]) -> bool {
+    literals.len() == attributes.len()
+        && attributes.iter().zip(literals).all(|(attr, literal)| {
+            let is_literal = matches!(
+                attr,
+                AttributeContent::Property(prop)
+                    if matches!(prop.value, Some(AttributeValue::Literal(_)))
+            );
+            is_literal == literal.is_some()
+        })
+}
+
 /// Build an attribute string from AST attribute data, preferring original text
-/// for expressions.
-fn get_attribute_string(attr: &AttributeContent, original_text: &str, preserve_template_literal: bool) -> String {
+/// for expressions. `literal` is the source text of a string value.
+fn get_attribute_string(attr: &AttributeContent, literal: Option<&str>, original_text: &str, preserve_template_literal: bool) -> String {
     match attr {
         AttributeContent::Expression(expr_attr) => {
             // Spread attribute like {...props}
@@ -878,8 +960,8 @@ fn get_attribute_string(attr: &AttributeContent, original_text: &str, preserve_t
                     // Boolean attribute
                     name.clone()
                 }
-                Some(AttributeValue::Literal(s)) => {
-                    format!("{}=\"{}\"", name, s)
+                Some(AttributeValue::Literal(_)) => {
+                    format!("{}={}", name, literal.unwrap_or_default())
                 }
                 Some(AttributeValue::Expression(expr)) => {
                     let expr_value = &expr.value;
@@ -1062,6 +1144,7 @@ fn is_self_closing_element(name: &str, element_span: &str, children: &[Node]) ->
 fn format_jsx_element(
     name: &str,
     attributes: &[AttributeContent],
+    literals: &[Option<&str>],
     children: &[Node],
     original_text: &str,
     start_line_1: usize,
@@ -1095,7 +1178,7 @@ fn format_jsx_element(
             lines.push(format!("<{}>", name));
         }
     } else if !should_expand && attributes.len() == 1 {
-        let attr_str = get_attribute_string(&attributes[0], original_text, preserve_template_literal);
+        let attr_str = get_attribute_string(&attributes[0], literals[0], original_text, preserve_template_literal);
         if self_closing {
             lines.push(format!("<{} {} />", name, attr_str));
         } else {
@@ -1114,8 +1197,8 @@ fn format_jsx_element(
         // collapse is the established, correct behavior and must NOT change.
         let mut last_attr_multi_line_template = false;
 
-        for attr in attributes {
-            let attr_str = get_attribute_string(attr, original_text, preserve_template_literal);
+        for (attr, literal) in attributes.iter().zip(literals) {
+            let attr_str = get_attribute_string(attr, *literal, original_text, preserve_template_literal);
 
             if attr_str.contains('\n') {
                 let attr_lines: Vec<&str> = attr_str.split('\n').collect();
@@ -1127,7 +1210,7 @@ fn format_jsx_element(
                 last_attr_multi_line_template = is_template_literal;
 
                 for attr_line in &attr_lines[1..] {
-                    if is_template_literal {
+                    if is_template_literal || literal.is_some() {
                         lines.push(attr_line.to_string());
                     } else if attr_line.trim().ends_with("]}") || attr_line.trim() == "]}" {
                         lines.push(format!("{}{}", indent, attr_line.trim()));
@@ -1258,6 +1341,31 @@ where
     }
 }
 
+/// Collect the 1-indexed first and last line of every list item.
+fn collect_list_item_line_ranges(node: &Node, ranges: &mut Vec<(usize, usize)>) {
+    if let (Node::ListItem(_), Some(position)) = (node, node.position()) {
+        ranges.push((position.start.line, position.end.line));
+        return;
+    }
+    for child in node.children().into_iter().flatten() {
+        collect_list_item_line_ranges(child, ranges);
+    }
+}
+
+/// Whether nothing but whitespace shares the first and last line of a node.
+fn is_alone_on_its_lines(position: &markdown::unist::Position, lines: &[&str]) -> bool {
+    let before = lines
+        .get(position.start.line - 1)
+        .and_then(|line| line.get(..position.start.column - 1));
+    let after = lines
+        .get(position.end.line - 1)
+        .and_then(|line| line.get(position.end.column - 1..));
+    [before, after]
+        .into_iter()
+        .flatten()
+        .all(|text| text.trim().is_empty())
+}
+
 /// Collect JSX format operations (multi-line formatting, single-line expansion).
 fn collect_jsx_format_operations(
     node: &Node,
@@ -1265,6 +1373,9 @@ fn collect_jsx_format_operations(
     settings: &FormatterSettings,
     operations: &mut Vec<FormatterOperation>,
 ) {
+    let mut list_items = Vec::new();
+    collect_list_item_line_ranges(node, &mut list_items);
+
     visit_jsx_elements(node, &mut |info: JsxElementInfo| {
         if !is_formattable_jsx(info.name, settings) {
             return;
@@ -1293,9 +1404,23 @@ fn collect_jsx_format_operations(
             &original_text,
             settings,
         ) {
+            // Leave the element as written when its attributes cannot be copied
+            // from the source, when it shares a line with other text, or when
+            // moving it to column 1 would take it out of its list item.
+            let literals = source_attribute_literals(name, &original_text);
+            if !literals_match_attributes(&literals, info.attributes)
+                || !is_alone_on_its_lines(info.position, lines)
+                || list_items
+                    .iter()
+                    .any(|(first, last)| (*first..=*last).contains(&start_line))
+            {
+                return;
+            }
+
             let formatted = format_jsx_element(
                 name,
                 info.attributes,
+                &literals,
                 info.children,
                 &original_text,
                 start_line,
@@ -3272,6 +3397,30 @@ fn preprocess_yaml_for_parsing(yaml_text: &str) -> String {
     result.join("\n")
 }
 
+/// Apply `preprocess_yaml_for_parsing` only to the lines that are not valid YAML
+/// on their own, so that one broken line does not requote the others.
+fn quote_unparsable_values(yaml_text: &str) -> String {
+    let in_block = frontmatter::block_scalar_lines(yaml_text);
+    yaml_text
+        .split('\n')
+        .zip(in_block)
+        .map(|(line, in_block)| {
+            let is_alias_in_use = line
+                .split_once(": *")
+                .is_some_and(|(_, name)| yaml_text.contains(&format!("&{}", name.trim())));
+            if in_block
+                || is_alias_in_use
+                || serde_yaml::from_str::<serde_yaml::Value>(line.trim()).is_ok()
+            {
+                line.to_string()
+            } else {
+                preprocess_yaml_for_parsing(line)
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// Scan raw YAML frontmatter text for keys whose values are block scalars
 /// (`>`, `>-`, `>+`, `|`, `|-`, `|+`), at any nesting depth.
 ///
@@ -3401,25 +3550,40 @@ fn collect_yaml_format_operations(
         for child in &root.children {
             if let Node::Yaml(yaml_node) = child {
                 if let Some(pos) = &yaml_node.position {
-                    let mut yaml_to_parse = yaml_node.value.clone();
+                    // The node value lacks the final newline, which belongs to a
+                    // trailing block scalar.
+                    let mut yaml_to_parse = format!("{}\n", yaml_node.value);
+                    let mut parsed = serde_yaml::from_str::<serde_yaml::Value>(&yaml_to_parse);
 
                     // Capture any block scalars from the original text before
                     // serde_yaml flattens them to plain strings.
                     let block_scalars = extract_block_scalars(&yaml_node.value);
 
-                    // Pre-process to fix unsafe values
-                    if settings.fix_unsafe_values {
-                        yaml_to_parse = preprocess_yaml_for_parsing(&yaml_to_parse);
+                    // Quoting changes meaning, so only repair YAML that is broken.
+                    if parsed.is_err() && settings.fix_unsafe_values {
+                        yaml_to_parse = quote_unparsable_values(&yaml_to_parse);
+                        parsed = serde_yaml::from_str(&yaml_to_parse);
                     }
+                    let Ok(parsed) = parsed else {
+                        continue;
+                    };
 
-                    // Parse YAML content
-                    let parsed: serde_yaml::Value = match serde_yaml::from_str(&yaml_to_parse) {
-                        Ok(v) => v,
-                        Err(_) => continue, // Skip formatting on parse failure
+                    if frontmatter::has_unrepresentable_syntax(&yaml_to_parse) {
+                        continue;
+                    }
+                    let Some(spelled) = frontmatter::with_source_spelling(&yaml_to_parse, &parsed)
+                    else {
+                        continue;
                     };
 
                     // Format using custom emitter that respects settings
-                    let clean = emit_yaml(&parsed, settings, 0, &block_scalars);
+                    let clean = emit_yaml(&spelled, settings, 0, &block_scalars);
+
+                    let same_data = serde_yaml::from_str::<serde_yaml::Value>(&format!("{clean}\n"))
+                        .is_ok_and(|reparsed| reparsed == parsed);
+                    if !same_data {
+                        continue;
+                    }
 
                     // Only replace if different from original
                     if clean != yaml_node.value {
@@ -3499,7 +3663,7 @@ fn emit_yaml_mapping(
         }
 
         match value {
-            serde_yaml::Value::Mapping(nested_map) => {
+            serde_yaml::Value::Mapping(nested_map) if !nested_map.is_empty() => {
                 lines.push(format!("{}{}:", indent_str, key_str));
                 let next_prefix = path_prefix.as_ref().map(|p| {
                     let mut v = p.clone();
@@ -3509,12 +3673,12 @@ fn emit_yaml_mapping(
                 let nested = emit_yaml_mapping(nested_map, settings, indent_level + 1, next_prefix, block_scalars);
                 lines.push(nested);
             }
-            serde_yaml::Value::Sequence(seq) => {
+            serde_yaml::Value::Sequence(seq) if !seq.is_empty() => {
                 lines.push(format!("{}{}:", indent_str, key_str));
                 let child_indent = " ".repeat((indent_level + 1) * settings.indent);
                 for item in seq {
                     match item {
-                        serde_yaml::Value::Mapping(item_map) => {
+                        serde_yaml::Value::Mapping(item_map) if !item_map.is_empty() => {
                             // Sequence of mappings: first key on same line as `-`.
                             // `None` disables path lookup for the whole
                             // sequence-item subtree — see function doc.
@@ -3556,12 +3720,14 @@ fn emit_yaml_scalar(value: &serde_yaml::Value, settings: &FormatYamlFrontmatterS
             let items: Vec<String> = seq.iter().map(|v| emit_yaml_scalar(v, settings)).collect();
             format!("[{}]", items.join(", "))
         }
+        serde_yaml::Value::Mapping(map) if map.is_empty() => "{}".to_string(),
         serde_yaml::Value::Mapping(_) => {
             // Shouldn't reach here for top-level calls, but handle gracefully
             serde_yaml::to_string(value).unwrap_or_default()
         }
+        // Source text wrapped by `frontmatter::with_source_spelling`.
         serde_yaml::Value::Tagged(tagged) => {
-            emit_yaml_scalar(&tagged.value, settings)
+            tagged.value.as_str().unwrap_or_default().to_string()
         }
     }
 }
@@ -3994,7 +4160,13 @@ fn normalize_empty_lines(content: &str) -> String {
     let had_trailing_newline = content.ends_with('\n');
     let lines: Vec<&str> = content.split('\n').collect();
     let mut out: Vec<&str> = Vec::with_capacity(lines.len());
-    let mut i = 0;
+
+    // Blank lines inside a frontmatter block scalar are data.
+    let mut i = match lines.iter().skip(1).position(|line| line.trim_end() == "---") {
+        Some(closing) if lines[0].trim_end() == "---" => closing + 2,
+        _ => 0,
+    };
+    out.extend(&lines[..i]);
 
     while i < lines.len() {
         if !lines[i].trim().is_empty() {
@@ -5169,11 +5341,8 @@ Capital continuation line.
     fn test_yaml_unsafe_value_with_hash() {
         let input = "---\ntitle: Hello #world\n---\n\n# Content";
         let result = format(input, &FormatterSettings::default());
-        assert_eq!(
-            result,
-            "---\ntitle: \"Hello #world\"\n---\n\n# Content",
-            "Values with # comments should be quoted"
-        );
+        // ` #` starts a comment in valid YAML; quoting it would change the title.
+        assert_eq!(result, input, "Frontmatter with a comment should be left unchanged");
     }
 
     #[test]
