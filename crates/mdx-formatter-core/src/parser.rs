@@ -1,3 +1,4 @@
+use crate::reference_guard;
 use markdown::mdast::Node;
 use markdown::{Constructs, ParseOptions};
 
@@ -29,6 +30,17 @@ fn mdx_parse_options() -> ParseOptions {
 /// Unlike `parse()`, this does NOT silently fall back to an empty root node.
 /// Used when `throwOnError` is enabled.
 pub fn try_parse(content: &str) -> Result<Node, String> {
+    match reference_guard::hide(content) {
+        Some((hidden, marker)) => {
+            let mut node = try_parse_guarded(&hidden)?;
+            reference_guard::reveal(&mut node, marker);
+            Ok(node)
+        }
+        None => try_parse_guarded(content),
+    }
+}
+
+fn try_parse_guarded(content: &str) -> Result<Node, String> {
     let parse_options = mdx_parse_options();
 
     match markdown::to_mdast(content, &parse_options) {

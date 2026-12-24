@@ -1,7 +1,10 @@
 pub mod config;
 pub mod formatter;
+mod frontmatter;
 pub mod html_formatter;
+mod line_endings;
 pub mod parser;
+mod reference_guard;
 pub mod types;
 
 pub use config::{
