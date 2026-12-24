@@ -9,6 +9,7 @@ use markdown::mdast::{
 use regex::Regex;
 use std::collections::HashMap;
 use std::collections::HashSet;
+use std::ops::RangeInclusive;
 use std::sync::LazyLock;
 
 // TS Plugin Validation Summary:
@@ -390,7 +391,7 @@ fn format_once(content: &str, settings: &FormatterSettings, sink: &mut dyn Repor
 
     // HTML block formatting
     if settings.format_html_blocks_in_mdx.enabled {
-        collect_html_block_operations(&ast, &lines, settings, &mut operations);
+        collect_html_block_operations(&ast, content, &lines, settings, &mut operations);
     }
 
     // 4. Filter overlapping replacements
@@ -3265,6 +3266,7 @@ fn emit_tighten_item_spacing_ops_for_list(
 /// if the formatted content differs from the original.
 fn collect_html_block_operations(
     node: &Node,
+    content: &str,
     lines: &[&str],
     settings: &FormatterSettings,
     operations: &mut Vec<FormatterOperation>,
@@ -3273,7 +3275,7 @@ fn collect_html_block_operations(
     let mut processed_ranges: Vec<(usize, usize)> = Vec::new();
 
     // Walk AST to find top-level HTML flow elements
-    collect_html_flow_elements(node, &mut html_nodes, &mut processed_ranges);
+    collect_html_flow_elements(node, content, lines, &mut html_nodes, &mut processed_ranges);
 
     let tab_width = settings.format_html_blocks_in_mdx.formatter_config.tab_width;
 
@@ -3303,8 +3305,11 @@ fn collect_html_block_operations(
 
 /// Recursively walk AST to find MdxJsxFlowElement nodes with lowercase names.
 /// Only collects top-level HTML blocks (skips nodes nested inside already-processed ranges).
+/// A block that contains code is left as written.
 fn collect_html_flow_elements(
     node: &Node,
+    content: &str,
+    lines: &[&str],
     results: &mut Vec<(usize, usize)>,
     processed_ranges: &mut Vec<(usize, usize)>,
 ) {
@@ -3321,7 +3326,7 @@ fn collect_html_flow_elements(
                             .iter()
                             .any(|&(rs, re)| start_line > rs && end_line < re);
 
-                        if !is_nested {
+                        if !is_nested && !contains_code(node, content, lines) {
                             results.push((start_line, end_line));
                             processed_ranges.push((start_line, end_line));
                         }
@@ -3333,12 +3338,12 @@ fn collect_html_flow_elements(
             }
             // If not an HTML element, recurse into children
             for child in &jsx.children {
-                collect_html_flow_elements(child, results, processed_ranges);
+                collect_html_flow_elements(child, content, lines, results, processed_ranges);
             }
         }
         _ => {
             for child in get_children(node) {
-                collect_html_flow_elements(child, results, processed_ranges);
+                collect_html_flow_elements(child, content, lines, results, processed_ranges);
             }
         }
     }
@@ -4049,14 +4054,27 @@ fn ensure_block_element_spacing(lines: &mut Vec<String>) {
         // uses the same fence character and has >= N of them.  Inner fences (e.g. a
         // 3-backtick block inside a 4-backtick fence) must not prematurely close the
         // outer fence, and their lines must be skipped like regular content lines.
-        let is_outer_fence_line = if let Some((c, len)) = fence_delimiter(trimmed) {
+        let mut fence_text = trimmed;
+        // A fence can open right after a list marker (`- ```js`).
+        while !inside_code_fence && is_list_line(fence_text) {
+            fence_text = fence_text
+                .get(list_marker_width(fence_text)..)
+                .map_or("", str::trim_start);
+        }
+        let is_outer_fence_line = if let Some((c, len)) = fence_delimiter(fence_text) {
+            let info = &fence_text[len..];
             if !inside_code_fence {
-                // Opening a new fence
-                inside_code_fence = true;
-                fence_char = c;
-                fence_len = len;
-                true // this is the opening fence line — don't skip
-            } else if c == fence_char && len >= fence_len {
+                // Opening a new fence. "```x``` y" is inline code.
+                if c == '~' || !info.contains('`') {
+                    inside_code_fence = true;
+                    at_start = false;
+                    fence_char = c;
+                    fence_len = len;
+                }
+                // Don't skip the opening fence line, except behind a list marker:
+                // the line after it is code, not a paragraph.
+                fence_text.len() == trimmed.len()
+            } else if c == fence_char && len >= fence_len && info.is_empty() {
                 // Closing the outer fence
                 inside_code_fence = false;
                 true // this is the closing fence line — don't skip
@@ -4154,47 +4172,86 @@ fn leading_space_count(line: &str) -> usize {
     line.len() - line.trim_start_matches(' ').len()
 }
 
-/// 0-indexed lines whose blank runs are content: code blocks, and everything
-/// between the first and last backtick of a JSX or MDX expression.
-fn collect_code_lines(node: &Node, content: &str, protected: &mut HashSet<usize>) {
-    let mut protect_templates = |value: &str, stops: &[(usize, usize)]| {
-        let (Some(first), Some(last), Some((_, offset))) =
-            (value.find('`'), value.rfind('`'), stops.first())
-        else {
-            return;
-        };
-        let newlines = |text: &str| text.matches('\n').count();
-        let line = newlines(&content[..*offset]);
-        protected.extend(line + newlines(&value[..first])..=line + newlines(&value[..last]));
-    };
-    let mut protect_attributes = |attributes: &[AttributeContent]| {
-        for attribute in attributes {
-            match attribute {
-                AttributeContent::Expression(e) => protect_templates(&e.value, &e.stops),
-                AttributeContent::Property(property) => {
-                    if let Some(AttributeValue::Expression(e)) = &property.value {
-                        protect_templates(&e.value, &e.stops);
-                    }
-                }
-            }
-        }
+/// Source text and `(offset in text, offset in document)` pairs of an attribute expression.
+fn attribute_expression(attribute: &AttributeContent) -> Option<(&String, &Vec<(usize, usize)>)> {
+    match attribute {
+        AttributeContent::Expression(e) => Some((&e.value, &e.stops)),
+        AttributeContent::Property(property) => match &property.value {
+            Some(AttributeValue::Expression(e)) => Some((&e.value, &e.stops)),
+            _ => None,
+        },
+    }
+}
+
+/// 0-indexed line ranges from the first to the last backtick of each JSX or MDX
+/// expression that belongs to `node` itself.
+fn template_line_ranges(node: &Node, content: &str) -> Vec<RangeInclusive<usize>> {
+    let expressions: Vec<_> = match node {
+        Node::MdxFlowExpression(e) => vec![(&e.value, &e.stops)],
+        Node::MdxTextExpression(e) => vec![(&e.value, &e.stops)],
+        Node::MdxJsxFlowElement(e) => e.attributes.iter().filter_map(attribute_expression).collect(),
+        Node::MdxJsxTextElement(e) => e.attributes.iter().filter_map(attribute_expression).collect(),
+        _ => vec![],
     };
 
-    match node {
-        Node::Code(code) => {
-            if let Some(position) = &code.position {
-                protected.extend(position.start.line - 1..position.end.line);
-            }
+    let newlines = |text: &str| text.matches('\n').count();
+    expressions
+        .into_iter()
+        .filter_map(|(value, stops)| {
+            let (first, last) = (value.find('`')?, value.rfind('`')?);
+            let line = newlines(&content[..stops.first()?.1]);
+            Some(line + newlines(&value[..first])..=line + newlines(&value[..last]))
+        })
+        .collect()
+}
+
+/// 0-indexed lines of an element that shows its whitespace.
+fn preformatted_element_lines(node: &Node) -> Option<RangeInclusive<usize>> {
+    let (name, position) = match node {
+        Node::MdxJsxFlowElement(e) => (&e.name, &e.position),
+        Node::MdxJsxTextElement(e) => (&e.name, &e.position),
+        _ => return None,
+    };
+    let position = position.as_ref()?;
+    matches!(name.as_deref(), Some("pre" | "textarea"))
+        .then(|| position.start.line - 1..=position.end.line - 1)
+}
+
+/// 0-indexed lines whose blank runs are content.
+fn collect_code_lines(node: &Node, content: &str, protected: &mut HashSet<usize>) {
+    if let Node::Code(code) = node {
+        if let Some(position) = &code.position {
+            protected.extend(position.start.line - 1..position.end.line);
         }
-        Node::MdxFlowExpression(e) => protect_templates(&e.value, &e.stops),
-        Node::MdxTextExpression(e) => protect_templates(&e.value, &e.stops),
-        Node::MdxJsxFlowElement(element) => protect_attributes(&element.attributes),
-        Node::MdxJsxTextElement(element) => protect_attributes(&element.attributes),
-        _ => {}
     }
+    protected.extend(preformatted_element_lines(node).into_iter().flatten());
+    protected.extend(template_line_ranges(node, content).into_iter().flatten());
     for child in get_children(node) {
         collect_code_lines(child, content, protected);
     }
+}
+
+/// Whether re-indenting the lines of `node` would change code or preformatted text.
+fn contains_code(node: &Node, content: &str, lines: &[&str]) -> bool {
+    if let Node::Code(code) = node {
+        // Indented HTML right below a tag also parses as code. It is markup, not
+        // code, unless a blank line comes first.
+        let is_code = code.position.as_ref().is_some_and(|position| {
+            let start = position.start.line - 1;
+            ["```", "~~~"].iter().any(|fence| lines[start].contains(fence))
+                || (start > 0 && lines[start - 1].trim().is_empty())
+        });
+        if is_code {
+            return true;
+        }
+    }
+    preformatted_element_lines(node)
+        .into_iter()
+        .chain(template_line_ranges(node, content))
+        .any(|range| range.start() < range.end())
+        || get_children(node)
+            .iter()
+            .any(|child| contains_code(child, content, lines))
 }
 
 /// Normalize consecutive empty lines to at most one empty line, except for

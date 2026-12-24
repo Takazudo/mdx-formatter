@@ -31,6 +31,10 @@ Format HTML blocks within MDX content with proper indentation. Applies to standa
 
 HTML content is never wrapped to a line length. Only indentation and whitespace normalization are applied.
 
+## Blocks With Code
+
+An HTML block that contains a code block, a multi-line `<pre>` or `<textarea>`, or a multi-line template literal is left as written, because new indentation would change the code.
+
 ## Examples
 
 ### Definition list
