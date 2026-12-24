@@ -13,6 +13,10 @@
   },
   "routes": [
     {
+      "pattern": "mdx-formatter.zudolab.dev",
+      "custom_domain": true,
+    },
+    {
       "pattern": "mdx-formatter.takazudomodular.com",
       "custom_domain": true,
     },
