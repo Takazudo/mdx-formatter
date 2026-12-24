@@ -36,6 +36,8 @@ worktrees/
 npm/*/*.node
 
 # WASM build output
+npm/wasm/mdx_formatter_wasm*
+npm/wasm/LICENSE
 wasm/pkg/
 wasm/pkg-bundler/
 doc/src/wasm-pkg/

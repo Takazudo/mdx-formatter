@@ -61,7 +61,7 @@ export function trustedPublisher(npmUser) {
 }
 
 /**
- * Read back all five packages. Throws with every problem listed; returns the
+ * Read back every package. Throws with every problem listed; returns the
  * evidence table on success.
  *   manifest      - this run's packed integrities; required to match when given
  *   publishedHere - packages this run uploaded; these must show a trusted publisher

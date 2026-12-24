@@ -1,12 +1,12 @@
 ---
-description: 'Release @takazudo/mdx-formatter — bump the version, sync platform packages, write the changelog, integrate on main, wait for CI, run the release coordinator (dry run, then the real start) so Actions tags the frozen SHA and release.yml publishes all 5 npm packages through OIDC trusted publishing, then verify npm, dist-tags and the GitHub Release. Works from Claude Code Cloud (no tag push, no PAT, no npm token). Fully autonomous end-to-end by default; pass --confirm to vet the proposal and stop after the coordinator dry run. Triggers on rough requests like "bump version", "cut a release", "release mdx-formatter", "make a release", "publish a new version".'
+description: 'Release @takazudo/mdx-formatter — bump the version, sync platform packages, write the changelog, integrate on main, wait for CI, run the release coordinator (dry run, then the real start) so Actions tags the frozen SHA and release.yml publishes all 7 npm packages through OIDC trusted publishing, then verify npm, dist-tags and the GitHub Release. Works from Claude Code Cloud (no tag push, no PAT, no npm token). Fully autonomous end-to-end by default; pass --confirm to vet the proposal and stop after the coordinator dry run. Triggers on rough requests like "bump version", "cut a release", "release mdx-formatter", "make a release", "publish a new version".'
 user-invocable: true
 argument-description: 'Optional: major, minor, patch — stable release with that bump. No argument: analyze commits and pick the bump autonomously (a leftover X.Y.Z-next.N version is finalized to X.Y.Z). --confirm — interactive mode: present the bump proposal and wait, and stop before tagging instead of publishing.'
 ---
 
 # /l-make-release
 
-One-call orchestrator for releasing `@takazudo/mdx-formatter` and its four lockstep platform packages. Bumps the version, syncs the platform packages, writes a changelog doc, integrates the bump on `main`, waits for CI on that exact commit, then dispatches `.github/workflows/release-coordinator.yml`: a read-only dry run first, then the real start. The coordinator creates the `v*` tag at the frozen SHA with Actions' own token and explicitly dispatches `release.yml`, which builds the napi binaries, packs once, publishes **all five npm packages** through OIDC trusted publishing, moves both `latest` and `next`, verifies the registry and creates the GitHub Release. Full reference: [scripts/release/README.md](../../../scripts/release/README.md).
+One-call orchestrator for releasing `@takazudo/mdx-formatter` and the packages that share its version: five platform packages and the WASM package. Bumps the version, syncs those packages, writes a changelog doc, integrates the bump on `main`, waits for CI on that exact commit, then dispatches `.github/workflows/release-coordinator.yml`: a read-only dry run first, then the real start. The coordinator creates the `v*` tag at the frozen SHA with Actions' own token and explicitly dispatches `release.yml`, which builds the napi binaries, packs once, publishes **every package** through OIDC trusted publishing, moves both `latest` and `next`, verifies the registry and creates the GitHub Release. Full reference: [scripts/release/README.md](../../../scripts/release/README.md).
 
 ## Invocation & autonomy
 
@@ -18,17 +18,17 @@ This skill is **model-invocable**: a rough natural-language request like "bump v
 
 ## Architecture (why this works)
 
-- The four platform packages (`npm/darwin-arm64`, `npm/darwin-x64`, `npm/linux-x64-gnu`, `npm/win32-x64-msvc`) are **pnpm workspace members**, declared on the root as pinned `workspace:X.Y.Z` optionalDependencies. They resolve locally at bump time — before the new versions exist on the registry — so the lockfile stays consistent and bump-commit CI is green. (The pre-workspace flow could never have green CI on the bump commit: `ERR_PNPM_OUTDATED_LOCKFILE`, see v1.2.1 history.)
-- `scripts/sync-napi-versions.mjs` keeps all five `package.json` versions + the `workspace:` specifiers lockstep with the root version.
-- `release.yml` packs once — the platform packages with `npm pack`, the root with `pnpm pack` (which rewrites `workspace:X.Y.Z` → exact `X.Y.Z`) — verifies the tarballs and the shipped Linux binary, then publishes those exact files with `npm publish <tgz>` through OIDC, natives first. An existing version must have identical bytes; a version is never republished.
+- `scripts/release/package-list.mjs` is the one list of packages that the release scripts use. The platform packages in it are **pnpm workspace members** under `npm/`, declared on the root as pinned `workspace:X.Y.Z` optionalDependencies. They resolve locally at bump time — before the new versions exist on the registry — so the lockfile stays consistent and bump-commit CI is green. (The pre-workspace flow could never have green CI on the bump commit: `ERR_PNPM_OUTDATED_LOCKFILE`, see v1.2.1 history.)
+- `scripts/sync-napi-versions.mjs` keeps every `package.json` version (the WASM package in `npm/wasm` included) + the `workspace:` specifiers lockstep with the root version.
+- `release.yml` packs once — the platform and WASM packages with `npm pack`, the root with `pnpm pack` (which rewrites `workspace:X.Y.Z` → exact `X.Y.Z`) — verifies the tarballs and the shipped Linux binary, then publishes those exact files with `npm publish <tgz>` through OIDC, the root last. An existing version must have identical bytes; a version is never republished.
 - **Stable releases only — no prereleases.** The `-next.N` line was retired after `1.3.0-next.5`. Every release publishes under `latest`, then `release.yml` moves `next` to the same version, so `next` is just an alias of `latest` and anyone still installing `@next` lands on the stable release. Don't delete the `next` tag: `@next` installs would fail.
-- **No npm token.** npm authenticates the `publish` job through GitHub OIDC (trusted publisher: owner `Takazudo`, repo `mdx-formatter`, workflow `release.yml`, no environment, allowed `npm publish` + `npm dist-tag`, on each of the five packages). The job refuses `NPM_TOKEN` / `NODE_AUTH_TOKEN` / npmrc tokens rather than falling back to them.
+- **No npm token.** npm authenticates the `publish` job through GitHub OIDC (trusted publisher: owner `Takazudo`, repo `mdx-formatter`, workflow `release.yml`, no environment, allowed `npm publish` + `npm dist-tag`, on each package). The job refuses `NPM_TOKEN` / `NODE_AUTH_TOKEN` / npmrc tokens rather than falling back to them.
 - **Why a coordinator.** Claude Code Cloud's `gh` is not authenticated and its git proxy can refuse tag pushes. `release-coordinator.yml` (dispatched on `main`) creates the tag with Actions' own `GITHUB_TOKEN` and dispatches `release.yml` explicitly, because a tag created with `GITHUB_TOKEN` does not trigger push workflows.
 
 ## Boundaries
 
 - This skill **never** runs `npm publish` / `pnpm publish` / `npm dist-tag` locally and never adds an npm token, PAT or other credential. Publishing happens only in `release.yml`.
-- The GitHub Release is created by `release.yml`'s `finalize` job after all five packages and both dist-tags are verified.
+- The GitHub Release is created by `release.yml`'s `finalize` job after all packages and both dist-tags are verified.
 - Never move or delete a `v*` tag. The coordinator refuses a tag at another commit and keeps an identical one.
 - Never create a prerelease (`X.Y.Z-next.N` or any other suffix), even if asked for "next". Ship a stable version instead.
 
@@ -39,7 +39,7 @@ Verify ALL of the following. If any check fails, stop with a clear message.
 1. Current branch is `main` (`git branch --show-current`), or, in Claude Code Cloud, the session branch freshly created from the latest `origin/main`
 2. Working tree is clean (`git status --porcelain` returns empty)
 3. Know which GitHub capabilities exist: an authenticated `gh` (`gh auth status`), or the GitHub MCP tools (`actions_run_trigger`, `actions_list`, `create_pull_request`, `merge_pull_request`). In Claude Code Cloud `gh` is usually unauthenticated; use the MCP tools. If neither can dispatch a workflow, stop after Step 7 and hand the user the coordinator inputs (Actions UI fallback).
-4. **First OIDC release only (until one release has shown `_npmUser.trustedPublisher` on all five):** ask the user to confirm on npmjs.com that each of the five packages has an active (not expired) trusted publisher for `release.yml` allowing `npm publish` and `npm dist-tag`. npm expires a new configuration that sees no successful publish within two days; registration alone does not prove OIDC publishing works. You cannot read these settings without the owner's login.
+4. **Only when a package has not yet been published through OIDC (`_npmUser.trustedPublisher` is missing on its latest version):** ask the user to confirm on npmjs.com that this package has an active (not expired) trusted publisher for `release.yml` allowing `npm publish` and `npm dist-tag`. npm expires a new configuration that sees no successful publish within two days; registration alone does not prove OIDC publishing works. You cannot read these settings without the owner's login.
 5. Tags are fresh and at least one `v*` tag exists:
 
    ```bash
@@ -121,7 +121,7 @@ Update the `version` field in the root `package.json` to the new version (no `v`
 pnpm sync:napi-versions
 ```
 
-This rewrites the four `npm/*/package.json` versions and the root's `workspace:X.Y.Z` optionalDependencies.
+This rewrites the `npm/*/package.json` versions and the root's `workspace:X.Y.Z` optionalDependencies.
 
 ### 4c. Regenerate the lockfile
 
@@ -129,7 +129,7 @@ This rewrites the four `npm/*/package.json` versions and the root's `workspace:X
 pnpm install --lockfile-only --no-frozen-lockfile
 ```
 
-`--lockfile-only` updates `pnpm-lock.yaml` without touching `node_modules` (avoids the non-TTY purge abort). The platform entries are workspace links, so the new version always resolves. The expected diff is exactly the four `specifier: workspace:<old>` → `workspace:<new>` lines — if anything structural appears, stop and surface it.
+`--lockfile-only` updates `pnpm-lock.yaml` without touching `node_modules` (avoids the non-TTY purge abort). The platform entries are workspace links, so the new version always resolves. The expected diff is exactly the five `specifier: workspace:<old>` → `workspace:<new>` lines — if anything structural appears, stop and surface it.
 
 ### 4d. Write the changelog doc
 
@@ -224,19 +224,20 @@ Send the same inputs with `dry_run=false`. The `tag` job creates `v{VERSION}` at
 
 Follow the `release.yml` run the coordinator reported (match run id, tag `v{VERSION}` and `SHA`). Poll in the background (`actions_get` → `get_workflow_run`, or `gh run view <id> --json status,conclusion`) — never a foreground sleep.
 
-- **Success:** `finalize` printed the five-package evidence table and the GitHub Release URL.
+- **Success:** `finalize` printed the evidence table for all packages and the GitHub Release URL.
 - **Failure:** read the failed job log. Re-send the coordinator with the same inputs: it reuses an active run, re-runs the failed jobs of the original run after a partial publish (same packed tarballs), or starts a new run when nothing was published. Never move the tag, never republish.
 
 ## Step 11: Verify + Final Report
 
 ```bash
-for PKG in @takazudo/mdx-formatter @takazudo/mdx-formatter-darwin-arm64 @takazudo/mdx-formatter-darwin-x64 @takazudo/mdx-formatter-linux-x64-gnu @takazudo/mdx-formatter-win32-x64-msvc; do
-  npm view "${PKG}@${VERSION}" version _npmUser.trustedPublisher dist.attestations.url
-  npm view "${PKG}" dist-tags --json
-done
+node --input-type=module -e "import { packages } from './scripts/release/package-list.mjs'; console.log(packages.join('\n'))" |
+  while read -r PKG; do
+    npm view "${PKG}@${VERSION}" version _npmUser.trustedPublisher dist.attestations.url
+    npm view "${PKG}" dist-tags --json
+  done
 ```
 
-Report separately: npm publication (five exact versions, trusted publisher, provenance run id), dist-tags (`latest` and `next` = `{VERSION}` on all five), the tag (`v{VERSION}` → `SHA`), and the GitHub Release URL, plus the coordinator and release.yml run URLs.
+Report separately: npm publication (the exact version of every package, trusted publisher, provenance run id), dist-tags (`latest` and `next` = `{VERSION}` on every package), the tag (`v{VERSION}` → `SHA`), and the GitHub Release URL, plus the coordinator and release.yml run URLs.
 
 ## Failure Recovery
 
@@ -253,7 +254,7 @@ Fix, commit, push, re-invoke `/watch-ci`. Do not tag until green.
 - Re-send the coordinator with the same `version` and `SHA`. It decides from observed state: an active run is reused, a partial publish re-runs the failed jobs of the original run (its packed tarballs are reused), nothing published → a new run. In the Actions UI, "Re-run failed jobs" on the original run is equivalent.
 - `different bytes` in the publish log means npm already holds that version from another build. Do not force it; resume the original run instead, or leave the version and release the next patch.
 - `registry ... unknown` / exit 3: the registry could not be read. Wait and re-run; it is never treated as "not published".
-- All five published but dist-tags or the GitHub Release missing → re-send the coordinator; `release.yml` then skips uploads, checks provenance, synchronizes the tags and finalizes.
+- Everything published but dist-tags or the GitHub Release missing → re-send the coordinator; `release.yml` then skips uploads, checks provenance, synchronizes the tags and finalizes.
 
 #### OIDC authentication failures
 

@@ -1,0 +1,20 @@
+{
+  "name": "@takazudo/mdx-formatter-linux-arm64-gnu",
+  "version": "1.4.0",
+  "os": [
+    "linux"
+  ],
+  "cpu": [
+    "arm64"
+  ],
+  "main": "mdx-formatter-napi.node",
+  "files": [
+    "mdx-formatter-napi.node"
+  ],
+  "description": "Platform-specific binary for @takazudo/mdx-formatter (linux-arm64-gnu)",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Takazudo/mdx-formatter.git"
+  }
+}

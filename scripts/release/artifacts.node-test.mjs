@@ -1,18 +1,20 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
   MANIFEST_FILE,
-  NATIVES,
-  ROOT_PACKAGE,
   binaryFormat,
+  checkGlibc,
   checkNativePackage,
   checkRootPackage,
+  checkWasmPackage,
   integrityOf,
   loadVerifiedManifest,
+  requiredGlibc,
 } from './artifacts.mjs';
+import { NATIVES, ROOT_PACKAGE, WASM, publishOrder } from './package-list.mjs';
 
 export function fakeBinary(format, arch) {
   const buf = Buffer.alloc(256);
@@ -138,7 +140,7 @@ test('packed natives must match name, version, os/cpu, files and binary header',
       /tarball contains/,
     );
   }
-  const linux = NATIVES.find((n) => n.os === 'linux');
+  const linux = NATIVES.find((n) => n.os === 'linux' && n.cpu === 'x64');
   const darwin = fakeBinary('macho', 'x64');
   assert.match(
     checkNativePackage(
@@ -158,24 +160,51 @@ test('packed natives must match name, version, os/cpu, files and binary header',
   );
 });
 
+test('the ARM binary may not need a newer glibc than the x64 one', () => {
+  const needs = (...versions) => Buffer.from(versions.map((v) => `GLIBC_${v}\0`).join(''));
+  assert.deepEqual(requiredGlibc(needs('2.9', '2.34', '2.17')), [2, 34]);
+  assert.equal(requiredGlibc(Buffer.from('nothing')), null);
+  assert.deepEqual(checkGlibc({ x64: needs('2.34'), arm64: needs('2.17', '2.34') }), []);
+  assert.match(
+    checkGlibc({ x64: needs('2.9', '2.34'), arm64: needs('2.35') }).join(),
+    /needs glibc 2.35, but linux-x64 needs only 2.34/,
+  );
+  assert.match(checkGlibc({ x64: needs('2.34'), arm64: Buffer.alloc(8) }).join(), /no glibc/);
+});
+
+test('packed WASM package keeps the entry points of 1.0.0 and adds README and LICENSE', () => {
+  const source = readFileSync(new URL('../../npm/wasm/package.json', import.meta.url), 'utf8');
+  const manifest = { ...JSON.parse(source), version: V };
+  const entries = ['LICENSE', 'README.md', 'package.json', ...WASM.files].map(
+    (f) => `package/${f}`,
+  );
+  assert.deepEqual(checkWasmPackage(manifest, entries, V), []);
+  assert.match(checkWasmPackage(manifest, entries.slice(1), V).join(), /tarball contains/);
+  assert.match(checkWasmPackage({ ...manifest, version: '1.0.0' }, entries, V).join(), /version/);
+  assert.match(
+    checkWasmPackage({ ...manifest, repository: null }, entries, V).join(),
+    /repository/,
+  );
+});
+
 test('manifest load rejects tampered tarballs, wrong version/sha and wrong order', () => {
   const dir = mkdtempSync(join(tmpdir(), 'manifest-test-'));
   const sha = 'e'.repeat(40);
-  const packages = [...NATIVES.map((n) => n.name), ROOT_PACKAGE].map((name, i) => {
+  const packages = publishOrder.map((name, i) => {
     const file = `p${i}.tgz`;
     writeFileSync(join(dir, file), `bytes-${i}`);
     return { name, file, integrity: integrityOf(Buffer.from(`bytes-${i}`)) };
   });
   const write = (m) => writeFileSync(join(dir, MANIFEST_FILE), JSON.stringify(m));
   write({ version: V, sha, packages });
-  assert.equal(loadVerifiedManifest(dir, { version: V, sha }).packages.length, 5);
+  assert.equal(loadVerifiedManifest(dir, { version: V, sha }).packages.length, 7);
   assert.throws(() => loadVerifiedManifest(dir, { version: '1.3.2', sha }), /manifest version/);
   assert.throws(
     () => loadVerifiedManifest(dir, { version: V, sha: 'f'.repeat(40) }),
     /manifest sha/,
   );
-  write({ version: V, sha, packages: [packages[4], ...packages.slice(0, 4)] });
-  assert.throws(() => loadVerifiedManifest(dir, { version: V, sha }), /natives then root/);
+  write({ version: V, sha, packages: [packages.at(-1), ...packages.slice(0, -1)] });
+  assert.throws(() => loadVerifiedManifest(dir, { version: V, sha }), /manifest packages are/);
   write({ version: V, sha, packages });
   writeFileSync(join(dir, 'p2.tgz'), 'swapped');
   assert.throws(() => loadVerifiedManifest(dir, { version: V, sha }), /p2.tgz: integrity/);

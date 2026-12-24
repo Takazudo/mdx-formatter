@@ -1,4 +1,4 @@
-# release.yml — publishes all five npm packages through trusted publishing (OIDC).
+# release.yml — publishes all npm packages of a release through trusted publishing (OIDC).
 #
 # Triggers
 #   push of a v* tag (a person with tag rights), or
@@ -6,7 +6,7 @@
 #   in the Actions UI). A tag created with GITHUB_TOKEN does not start push
 #   workflows, so the coordinator dispatches this file explicitly.
 #   workflow_dispatch with dry_run=true on any ref builds, packs and verifies
-#   the five tarballs and never publishes (artifact-only native verification).
+#   the tarballs and never publishes (artifact-only native verification).
 #
 # Jobs
 #   gate      read-only. Real runs: ref is refs/tags/vX.Y.Z of this file, the
@@ -14,22 +14,24 @@
 #             lockstep at X.Y.Z, the commit is on main, ci.yml's push run on main
 #             is green for exactly that commit, npm is readable (unknown ->
 #             stop) and no dist-tag would regress.
-#   build     four native binaries (one per OS/arch runner).
+#   build     the native binaries (one per OS/arch runner) and the WASM package.
 #   pack      prepublishOnly equivalent (tsc + vitest against the Linux binary
-#             that ships), then packs once: natives with npm, root with pnpm
-#             (workspace:X.Y.Z -> X.Y.Z). Verifies every tarball, installs the
-#             packed root + Linux package and runs the library and CLI, and
-#             uploads the tarballs with their sha512 integrities.
+#             that ships), then packs once: natives and WASM with npm, root with
+#             pnpm (workspace:X.Y.Z -> X.Y.Z). Verifies every tarball, installs
+#             the packed root + Linux x64 package and runs the library and CLI,
+#             formats with the packed WASM package, and uploads the tarballs
+#             with their sha512 integrities.
+#   smoke-arm the same install test with the same tarballs on an ARM runner.
 #   publish   the only job with id-token: write. npm 11.21.1, no token: refuses
 #             NPM_TOKEN / NODE_AUTH_TOKEN / npmrc tokens. Publishes the exact
-#             packed files, natives first and visible before the root; an
+#             packed files, the root last, after the others are visible; an
 #             existing version must have identical bytes. Then moves latest and
-#             next on all five.
-#   finalize  contents: write. Reads back all five (integrity, provenance for
+#             next on every package.
+#   finalize  contents: write. Reads back every package (integrity, provenance for
 #             this tag + commit + workflow, trusted publisher, both dist-tags),
 #             then creates or confirms the GitHub Release from the changelog.
 #
-# npm trusted publisher for each of the five packages (npmjs.com, Settings):
+# npm trusted publisher for each package (npmjs.com, Settings):
 #   owner Takazudo, repository mdx-formatter, workflow release.yml,
 #   environment empty, allowed: npm publish + npm dist-tag.
 # Keep this filename and the job free of environments; both are part of that identity.
@@ -64,6 +66,7 @@ permissions: {}
 env:
   NODE_RELEASE_VERSION: '24.22.0'
   NPM_RELEASE_VERSION: '11.21.1'
+  WASM_PACK_VERSION: '0.15.2'
 
 jobs:
   gate:
@@ -112,6 +115,13 @@ jobs:
             build: |
               cargo build -p mdx-formatter-napi --release --target x86_64-apple-darwin
               mv target/x86_64-apple-darwin/release/libmdx_formatter_napi.dylib mdx-formatter-napi.darwin-x64.node
+          # Not newer than the Ubuntu release behind ubuntu-latest: the pack job
+          # stops when the ARM binary needs a newer glibc than the x64 one.
+          - host: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            build: |
+              cargo build -p mdx-formatter-napi --release --target aarch64-unknown-linux-gnu
+              mv target/aarch64-unknown-linux-gnu/release/libmdx_formatter_napi.so mdx-formatter-napi.linux-arm64-gnu.node
           - host: ubuntu-latest
             target: x86_64-unknown-linux-gnu
             build: |
@@ -122,6 +132,12 @@ jobs:
             build: |
               cargo build -p mdx-formatter-napi --release --target x86_64-pc-windows-msvc
               mv target/x86_64-pc-windows-msvc/release/mdx_formatter_napi.dll mdx-formatter-napi.win32-x64-msvc.node
+          - host: ubuntu-latest
+            target: wasm32-unknown-unknown
+            files: wasm-out/mdx_formatter_wasm*
+            build: |
+              cargo install wasm-pack --version "$WASM_PACK_VERSION" --locked
+              wasm-pack build crates/mdx-formatter-wasm --target web --out-dir ../../wasm-out
     runs-on: ${{ matrix.settings.host }}
     timeout-minutes: 30
     steps:
@@ -137,7 +153,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: bindings-${{ matrix.settings.target }}
-          path: mdx-formatter-napi.*.node
+          path: ${{ matrix.settings.files || 'mdx-formatter-napi.*.node' }}
           if-no-files-found: error
 
   pack:
@@ -150,7 +166,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Verify the five packages are in lockstep (no rewrite)
+      - name: Verify that all packages are in lockstep (no rewrite)
         run: node scripts/sync-napi-versions.mjs --check
       # pnpm comes from mise.toml; its pack rewrites workspace:X.Y.Z.
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
@@ -188,16 +204,39 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
-  publish:
+  smoke-arm:
     needs: [gate, pack]
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_RELEASE_VERSION }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-tarballs
+          path: ${{ runner.temp }}/tarballs
+      - name: Smoke-test the packed install on ARM
+        env:
+          VERSION: ${{ needs.gate.outputs.version }}
+          SHA: ${{ needs.gate.outputs.sha }}
+        run: node scripts/release/tags-cli.mjs smoke --version "$VERSION" --sha "$SHA" --dir "$RUNNER_TEMP/tarballs"
+
+  publish:
+    needs: [gate, pack, smoke-arm]
     if: >-
       always() && needs.gate.result == 'success' &&
       needs.gate.outputs.mode == 'release' && needs.gate.outputs.publish == 'true' &&
       startsWith(github.ref, 'refs/tags/v') && inputs.dry_run != true &&
-      (needs.pack.result == 'success' || (needs.pack.result == 'skipped' && needs.gate.outputs.build != 'true'))
+      (needs.smoke-arm.result == 'success' || (needs.pack.result == 'skipped' && needs.gate.outputs.build != 'true'))
     runs-on: ubuntu-latest
     # Bounded registry propagation waits (up to ~6 min per package) fit inside this.
-    timeout-minutes: 45
+    timeout-minutes: 60
     permissions:
       contents: read
       id-token: write
@@ -229,10 +268,10 @@ jobs:
         run: node scripts/release/tags-cli.mjs publish --version "$VERSION" --sha "$SHA" --dir "$RUNNER_TEMP/tarballs"
 
   finalize:
-    needs: [gate, pack, publish]
+    needs: [gate, pack, smoke-arm, publish]
     if: >-
       always() && needs.gate.result == 'success' && needs.gate.outputs.mode == 'release' &&
-      (needs.pack.result == 'success' || (needs.pack.result == 'skipped' && needs.gate.outputs.build != 'true')) &&
+      (needs.smoke-arm.result == 'success' || (needs.pack.result == 'skipped' && needs.gate.outputs.build != 'true')) &&
       (needs.publish.result == 'success' || needs.publish.result == 'skipped')
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -251,7 +290,7 @@ jobs:
         with:
           name: release-tarballs
           path: ${{ runner.temp }}/tarballs
-      - name: Read back all five packages
+      - name: Read back every package
         env:
           VERSION: ${{ needs.gate.outputs.version }}
           SHA: ${{ needs.gate.outputs.sha }}

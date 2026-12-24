@@ -1,6 +1,7 @@
 // Release identity gates, the Cloud-safe release coordinator, and GitHub
 // Release finalization. All I/O goes through `io` (see io.mjs) so every
 // decision is unit-tested with fakes.
+import { NATIVES, WASM } from './package-list.mjs';
 import {
   RegistryUnknownError,
   compareVersions,
@@ -16,12 +17,6 @@ export const RELEASE_WORKFLOW = '.github/workflows/release.yml';
 export const COORDINATOR_WORKFLOW = '.github/workflows/release-coordinator.yml';
 export const CI_WORKFLOW = '.github/workflows/ci.yml';
 export const CHANGELOG_DIR = 'doc/src/content/docs/changelog';
-export const NATIVE_DIRS = {
-  '@takazudo/mdx-formatter-darwin-arm64': 'npm/darwin-arm64',
-  '@takazudo/mdx-formatter-darwin-x64': 'npm/darwin-x64',
-  '@takazudo/mdx-formatter-linux-x64-gnu': 'npm/linux-x64-gnu',
-  '@takazudo/mdx-formatter-win32-x64-msvc': 'npm/win32-x64-msvc',
-};
 // Allowed clock skew between this job and GitHub when correlating a new run.
 export const CORRELATION_SKEW_MS = 60_000;
 
@@ -96,7 +91,7 @@ function show(io, sha, path) {
 
 /**
  * Lockstep check of the committed release inputs at sha: root version, the
- * four platform versions, the pinned workspace:X.Y.Z optionalDependencies,
+ * versions of the platform and WASM packages, the pinned workspace:X.Y.Z optionalDependencies,
  * the lockfile specifiers, and the changelog page. Returns problems.
  */
 export function checkSourceAt(io, sha, version) {
@@ -108,11 +103,12 @@ export function checkSourceAt(io, sha, version) {
   if (root.version !== version)
     problems.push(`package.json version is ${root.version}, expected ${version}`);
   const optional = root.optionalDependencies ?? {};
-  for (const [name, dir] of Object.entries(NATIVE_DIRS)) {
+  for (const { name } of NATIVES)
     if (optional[name] !== `workspace:${version}`)
       problems.push(
         `optionalDependencies ${name} is ${optional[name]}, expected workspace:${version}`,
       );
+  for (const { name, dir } of [...NATIVES, WASM]) {
     const raw = show(io, sha, `${dir}/package.json`);
     const pkg = raw ? JSON.parse(raw) : null;
     if (pkg?.name !== name || pkg?.version !== version)
@@ -120,14 +116,14 @@ export function checkSourceAt(io, sha, version) {
         `${dir}/package.json is ${pkg?.name}@${pkg?.version}, expected ${name}@${version}`,
       );
   }
-  if (Object.keys(optional).length !== 4)
-    problems.push('root must declare exactly the four platform packages');
+  if (Object.keys(optional).length !== NATIVES.length)
+    problems.push(`root must declare exactly the ${NATIVES.length} platform packages`);
   const lock = show(io, sha, 'pnpm-lock.yaml');
   if (!lock) problems.push('pnpm-lock.yaml is missing');
   else {
-    for (const name of Object.keys(NATIVE_DIRS)) {
+    for (const { name, dir } of NATIVES) {
       const re = new RegExp(
-        `'${name.replace(/[/@.-]/g, '\\$&')}':\\n\\s+specifier: workspace:([^\\n]+)\\n\\s+version: link:${NATIVE_DIRS[name]}\\n`,
+        `'${name.replace(/[/@.-]/g, '\\$&')}':\\n\\s+specifier: workspace:([^\\n]+)\\n\\s+version: link:${dir}\\n`,
       );
       const found = re.exec(lock)?.[1];
       if (found !== version)
@@ -144,8 +140,9 @@ export function checkSourceAt(io, sha, version) {
 /** For each package: 'published' | 'absent'; plus dist-tags. Unknown throws (fail closed). */
 export async function readRegistryState(registry, version) {
   const state = {};
-  try {
-    for (const pkg of packages) {
+  const unknown = [];
+  for (const pkg of packages) {
+    try {
       const info = await registry.versionInfo(pkg, version);
       const tags = await registry.tags(pkg);
       for (const tag of releaseTags(version)) {
@@ -156,15 +153,16 @@ export async function readRegistryState(registry, version) {
           );
       }
       state[pkg] = { published: Boolean(info), integrity: info?.dist?.integrity ?? null, tags };
+    } catch (error) {
+      if (!(error instanceof RegistryUnknownError)) throw error;
+      unknown.push(error.message);
     }
-  } catch (error) {
-    if (error instanceof RegistryUnknownError)
-      throw new ReleaseError(
-        `npm registry state is unknown (${error.message}); not treating it as unpublished.`,
-        { code: 'REGISTRY_UNKNOWN', inconclusive: true },
-      );
-    throw error;
   }
+  if (unknown.length)
+    throw new ReleaseError(
+      `npm registry state is unknown (${unknown.join('; ')}); not treating it as unpublished.`,
+      { code: 'REGISTRY_UNKNOWN', inconclusive: true },
+    );
   const values = Object.values(state);
   const published = values.filter((v) => v.published).length;
   const tagsSynced = values.every((v) => releaseTags(version).every((t) => v.tags[t] === version));
@@ -232,7 +230,7 @@ export function candidateContext(io, sha) {
 
 /**
  * The release identity gate shared by the coordinator and release.yml:
- * stable version == package.json at sha, five packages in lockstep, lockfile
+ * stable version == package.json at sha, all packages in lockstep, lockfile
  * and changelog present, sha reachable from main, ci.yml push run on main green
  * for exactly sha, tag absent or already at sha, registry readable and not
  * regressed, and no npm version without its tag.
@@ -435,7 +433,7 @@ export function releaseRunsFor(runs, { tag, sha }) {
 
 /**
  * What the dispatch job must do, from observed state only:
- *   complete - npm (5 packages + both tags) and the GitHub Release are done
+ *   complete - npm (all packages + both tags) and the GitHub Release are done
  *   wait     - a real run for tag+sha is still active; never start a second one
  *   refuse   - a green run exists but state is incomplete: a person investigates
  *   rerun    - the last run failed after a partial publish: re-run its failed jobs (reuses its artifacts)

@@ -1,8 +1,9 @@
-# Manual recovery only: moves `latest` back to a stable version on all five
-# packages. Never publishes, never touches `next`, never creates a release.
+# Manual recovery only: moves `latest` back to a stable version on the
+# five packages of 1.3.x (repairPackages in scripts/release/tags.mjs; later
+# packages are left out on purpose). Never publishes, never touches `next`, never creates a release.
 #
 # plan   read-only: refuses while any Release run is active (old revisions did
-#        not share the concurrency group), validates all five and prints the plan.
+#        not share the concurrency group), validates them and prints the plan.
 # apply  only when dry_run is false. The only job with id-token: write; npm
 #        authenticates through OIDC (no token). It re-checks for active Release
 #        runs and re-reads every package right before each write.

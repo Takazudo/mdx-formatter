@@ -1,0 +1,23 @@
+{
+  "name": "@takazudo/mdx-formatter-wasm",
+  "version": "1.4.0",
+  "description": "WASM build of mdx-formatter for browsers",
+  "type": "module",
+  "main": "mdx_formatter_wasm.js",
+  "types": "mdx_formatter_wasm.d.ts",
+  "files": [
+    "mdx_formatter_wasm.js",
+    "mdx_formatter_wasm.d.ts",
+    "mdx_formatter_wasm_bg.wasm",
+    "mdx_formatter_wasm_bg.wasm.d.ts"
+  ],
+  "sideEffects": [
+    "./snippets/*"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Takazudo/mdx-formatter.git"
+  },
+  "homepage": "https://mdx-formatter.takazudomodular.com/"
+}
