@@ -46,13 +46,13 @@ Configure the rules in `.mdx-formatter.json` or under the `"mdx-formatter"` key 
 
 ## Documentation
 
-**[mdx-formatter.takazudomodular.com](https://mdx-formatter.takazudomodular.com/)**
+**[mdx-formatter.zudolab.dev](https://mdx-formatter.zudolab.dev/)**
 
-- [CLI usage](https://mdx-formatter.takazudomodular.com/docs/overview/usage) and [API reference](https://mdx-formatter.takazudomodular.com/docs/overview/api)
-- [Configuration](https://mdx-formatter.takazudomodular.com/docs/overview/configuration) and [options](https://mdx-formatter.takazudomodular.com/docs/options)
-- [Formatting rules](https://mdx-formatter.takazudomodular.com/docs/formatting)
-- [Browser usage (WASM)](https://mdx-formatter.takazudomodular.com/docs/overview/browser-usage) and [Rust crate](https://mdx-formatter.takazudomodular.com/docs/architecture/rust-crate)
-- [Changelog](https://mdx-formatter.takazudomodular.com/docs/changelog)
+- [CLI usage](https://mdx-formatter.zudolab.dev/docs/overview/usage) and [API reference](https://mdx-formatter.zudolab.dev/docs/overview/api)
+- [Configuration](https://mdx-formatter.zudolab.dev/docs/overview/configuration) and [options](https://mdx-formatter.zudolab.dev/docs/options)
+- [Formatting rules](https://mdx-formatter.zudolab.dev/docs/formatting)
+- [Browser usage (WASM)](https://mdx-formatter.zudolab.dev/docs/overview/browser-usage) and [Rust crate](https://mdx-formatter.zudolab.dev/docs/architecture/rust-crate)
+- [Changelog](https://mdx-formatter.zudolab.dev/docs/changelog)
 
 ## Development
 

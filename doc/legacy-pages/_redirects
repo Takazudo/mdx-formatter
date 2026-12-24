@@ -1,3 +1,3 @@
-/pj/mdx-formatter https://mdx-formatter.takazudomodular.com/ 301
-/pj/mdx-formatter/* https://mdx-formatter.takazudomodular.com/:splat 301
-/* https://mdx-formatter.takazudomodular.com/:splat 301
+/pj/mdx-formatter https://mdx-formatter.zudolab.dev/ 301
+/pj/mdx-formatter/* https://mdx-formatter.zudolab.dev/:splat 301
+/* https://mdx-formatter.zudolab.dev/:splat 301

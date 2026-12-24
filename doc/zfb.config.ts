@@ -8,7 +8,7 @@ export default defineConfig({
     siteDescription: "AST-based markdown and MDX formatter",
     base: DOC_BASE,
     chromeBindingsModule: "./src/chrome-bindings.tsx",
-    siteUrl: "https://mdx-formatter.takazudomodular.com",
+    siteUrl: "https://mdx-formatter.zudolab.dev",
     githubUrl: "https://github.com/Takazudo/mdx-formatter",
     entryDocSlug: "overview",
     logo: "/img/logo.svg",
@@ -75,7 +75,7 @@ export default defineConfig({
         },
       ],
       copyright:
-        'Copyright &copy; 2026 Takazudo. Built with <a href="https://takazudomodular.com/pj/zudo-doc">zudo-doc</a>.',
+        'Copyright &copy; 2026 Takazudo. Built with <a href="https://zudo-doc.zudolab.dev/">zudo-doc</a>.',
     },
     headerNav: [
       {

@@ -9,7 +9,7 @@
     "directory": "./doc/dist",
     "binding": "ASSETS",
     "not_found_handling": "404-page",
-    "run_worker_first": ["/pj/mdx-formatter*"],
+    "run_worker_first": true,
   },
   "routes": [
     {
