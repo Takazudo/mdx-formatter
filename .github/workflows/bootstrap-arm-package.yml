@@ -1,0 +1,140 @@
+# One-off: put version 0.0.1 of @takazudo/mdx-formatter-linux-arm64-gnu into
+# npm's staging area. npm trusted publishing needs a package that already
+# exists, so the first version cannot come from release.yml. An owner approves
+# the staged version on npmjs.com; nothing can be installed before that.
+#
+# This is the only workflow that may see an npm token. NPM_STAGE_TOKEN can
+# stage but not publish, and only the last step of the stage job receives it.
+# Delete this file, the secret and the token after the first release with ARM.
+name: Bootstrap ARM package
+run-name: ${{ inputs.dry_run && 'Bootstrap ARM package (dry run)' || 'Bootstrap ARM package' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Do everything except staging'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bootstrap-arm-package
+  cancel-in-progress: false
+
+# An explicit bash adds pipefail, so a failed npm command is not hidden by tee.
+defaults:
+  run:
+    shell: bash
+
+env:
+  PACKAGE: '@takazudo/mdx-formatter-linux-arm64-gnu'
+  VERSION: '0.0.1'
+  NODE_RELEASE_VERSION: '24.22.0'
+  # "npm stage" needs npm 12.
+  NPM_STAGE_VERSION: '12.2.3'
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require main
+        run: test "$GITHUB_REF" = refs/heads/main
+      - name: Refuse when the package already has a normal version
+        run: |
+          url="https://registry.npmjs.org/${PACKAGE/\//%2f}"
+          status=$(curl -sS -o "$RUNNER_TEMP/package.json" -w '%{http_code}' "$url")
+          case "$status" in
+            404) echo "$PACKAGE is not on npm yet." ;;
+            200)
+              # npm may list 0.0.0-stage, a placeholder it makes itself.
+              versions=$(jq -r '.versions | keys[] | select(contains("-") | not)' "$RUNNER_TEMP/package.json")
+              if [ -n "$versions" ]; then
+                echo "::error::$PACKAGE already has: $versions"
+                exit 1
+              fi
+              ;;
+            *)
+              echo "::error::npm answered HTTP $status; the state of $PACKAGE is unknown."
+              exit 1
+              ;;
+          esac
+
+  build:
+    needs: check
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-unknown-linux-gnu
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_RELEASE_VERSION }}
+      - name: Build
+        run: |
+          cargo build -p mdx-formatter-napi --release --target aarch64-unknown-linux-gnu
+          mv target/aarch64-unknown-linux-gnu/release/libmdx_formatter_napi.so mdx-formatter-napi.linux-arm64-gnu.node
+      - name: Pack
+        run: |
+          mkdir "$RUNNER_TEMP/package" "$RUNNER_TEMP/out"
+          jq --arg version "$VERSION" '.version = $version' npm/linux-arm64-gnu/package.json > "$RUNNER_TEMP/package/package.json"
+          test "$(jq -r .name "$RUNNER_TEMP/package/package.json")" = "$PACKAGE"
+          cp mdx-formatter-napi.linux-arm64-gnu.node "$RUNNER_TEMP/package/mdx-formatter-napi.node"
+          cd "$RUNNER_TEMP/package"
+          npm pack --pack-destination "$RUNNER_TEMP/out"
+          mv "$RUNNER_TEMP"/out/*.tgz "$RUNNER_TEMP/out/package.tgz"
+      - name: Install the tarball and load it
+        run: |
+          mkdir "$RUNNER_TEMP/load"
+          cd "$RUNNER_TEMP/load"
+          npm init -y > /dev/null
+          npm install --ignore-scripts --no-audit --no-fund "$RUNNER_TEMP/out/package.tgz"
+          node -e '
+            const { format } = require(process.env.PACKAGE);
+            const formatted = format("# Title\nText\n", "{}");
+            if (formatted !== "# Title\n\nText\n") throw new Error(JSON.stringify(formatted));
+            console.log(`loaded on ${process.platform}-${process.arch}`);
+          '
+      - uses: actions/upload-artifact@v7
+        with:
+          name: arm-bootstrap-package
+          path: ${{ runner.temp }}/out/package.tgz
+          if-no-files-found: error
+
+  stage:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_RELEASE_VERSION }}
+      - name: Pin an npm that can stage
+        run: |
+          npm install -g "npm@${NPM_STAGE_VERSION}"
+          test "$(npm --version)" = "$NPM_STAGE_VERSION"
+          npm stage publish --help | grep -F 'npm stage publish <package-spec>'
+      - uses: actions/download-artifact@v8
+        with:
+          name: arm-bootstrap-package
+          path: ${{ runner.temp }}/out
+      - name: Rehearse without a token
+        run: npm stage publish "$RUNNER_TEMP/out/package.tgz" --access public --dry-run
+      - name: Stage
+        if: inputs.dry_run == false
+        env:
+          NPM_STAGE_TOKEN: ${{ secrets.NPM_STAGE_TOKEN }}
+          NPM_CONFIG_USERCONFIG: ${{ runner.temp }}/stage.npmrc
+        run: |
+          test -n "$NPM_STAGE_TOKEN" || { echo '::error::The secret NPM_STAGE_TOKEN is not set.'; exit 1; }
+          # npm expands the variable itself, so the token is not written to disk.
+          echo '//registry.npmjs.org/:_authToken=${NPM_STAGE_TOKEN}' > "$NPM_CONFIG_USERCONFIG"
+          npm stage publish "$RUNNER_TEMP/out/package.tgz" --access public | tee "$RUNNER_TEMP/stage.log"
+          { echo '### Staged'; echo '```'; cat "$RUNNER_TEMP/stage.log"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
