@@ -90,10 +90,6 @@ The crate re-exports through `lib.rs`:
 | `try_format` | `formatter` | Returns `Result<String, String>` instead of panicking |
 | `FormatterSettings` | `types` | Settings struct |
 | `format_html_block` | `html_formatter` | HTML block indentation formatter |
-| `load_config` | `config` | Load and merge config from file |
-| `load_full_config` | `config` | Load config + exclude patterns |
-| `load_full_config_from` | `config` | Load config from a specific directory |
-| `load_exclude_patterns` | `config` | Load only exclude patterns |
-| `FullConfig` | `config` | Settings + exclude patterns struct |
+| `from_public_json` | `config` | Build settings from the JSON of a config file, including the `tighten-*` and `recover-*` list options |
 
 All symbols are re-exported at the crate root, so `use mdx_formatter_core::{format, FormatterSettings}` works directly. The `parser`, `types`, and `html_formatter` modules are also public for consumers who need lower-level access.

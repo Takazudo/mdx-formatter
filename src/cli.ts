@@ -233,10 +233,9 @@ async function main(patterns: string[], options: CliOptions): Promise<void> {
 }
 
 /**
- * `--dry-run` handler. Mirrors the Rust CLI: writes every report entry +
+ * `--dry-run` handler. Writes every report entry +
  * summary to stderr, never touches stdout or disk, and always exits 0 — even
- * when an individual file fails to parse. The report format is identical to
- * the Rust CLI's so tooling can consume either.
+ * when an individual file fails to parse.
  */
 async function runDryRun(files: string[], settings: FormatterSettings): Promise<void> {
   let totalEntries = 0;
@@ -279,7 +278,7 @@ async function runDryRun(files: string[], settings: FormatterSettings): Promise<
   );
 }
 
-/** Render one report entry to stderr in the format shared with the Rust CLI. */
+/** Render one report entry to stderr. */
 function writeReportEntry(path: string, entry: DryRunReportEntry): void {
   const start1 = entry.startLine + 1;
   const end1 = entry.endLine + 1;
