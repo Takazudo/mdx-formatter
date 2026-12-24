@@ -17,4 +17,4 @@ format('# Hello\nSome text', JSON.stringify({ addEmptyLineBetweenElements: { ena
 
 `format()` takes the settings as a JSON string and throws when they are not valid.
 
-Options and more examples: <https://mdx-formatter.takazudomodular.com/docs/overview/browser-usage>
+Options and more examples: <https://mdx-formatter.zudolab.dev/docs/overview/browser-usage>
