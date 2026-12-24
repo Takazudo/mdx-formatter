@@ -75,7 +75,7 @@ export default defineConfig({
         },
       ],
       copyright:
-        'Copyright &copy; 2026 Takazudo. Built with <a href="https://takazudomodular.com/pj/zudo-doc">zudo-doc</a>.',
+        'Copyright &copy; 2026 Takazudo. Built with <a href="https://zudo-doc.zudolab.dev/">zudo-doc</a>.',
     },
     headerNav: [
       {

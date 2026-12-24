@@ -33,7 +33,7 @@ Do NOT use h1 (`#`) in doc content — the page title from frontmatter is render
 
 ### Built-in MDX components
 
-`<CategoryNav category="..." />`, `<Tabs>` / `<TabItem>`, `<CodeGroup>` and others work without an import. Reference: https://zudo-doc.takazudomodular.com/docs/components/
+`<CategoryNav category="..." />`, `<Tabs>` / `<TabItem>`, `<CodeGroup>` and others work without an import. Reference: https://zudo-doc.zudolab.dev/docs/components/
 
 ## i18n
 
