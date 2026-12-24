@@ -49,10 +49,11 @@ A config that cannot be used is an error, so that files are never formatted with
 - An explicit config path that does not exist or cannot be read
 - A config file with invalid JSON
 - A config that is not a JSON object
+- A known option with a value of the wrong type, such as `"formatMultiLineJsx": false`. To turn a rule off, write `"formatMultiLineJsx": { "enabled": false }`. The same check applies to `options.settings` in the API
 
 Having no config file at all is fine: the defaults apply.
 
-Unknown options and invalid values of the five [list-normalize](../options/#list-normalize) options are ignored. The CLI prints one warning for each to stderr and keeps the exit code.
+Unknown options, options removed in 2.0.0 and invalid values of the five [list-normalize](../options/#list-normalize) options are ignored. The CLI prints one warning for each to stderr and keeps the exit code.
 
 ## Excluding Files
 

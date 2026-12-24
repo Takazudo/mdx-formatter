@@ -267,7 +267,7 @@ describe('CLI discovery', () => {
     async (operand, exclude) => {
       const cwd = await makeTempDir();
       await writeFile(cwd, operand);
-      await writeFile(cwd, '.mdx-formatter.json', JSON.stringify({ exclude }));
+      await writeFile(cwd, '.mdx-formatter.json', JSON.stringify({ exclude: [exclude] }));
 
       const result = await runCli(['--check', operand], { cwd });
 

@@ -4,6 +4,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { checkFile, format, formatFile } from '../src/index.js';
+import { nativeDryRunReport, nativeFormat } from '../src/rust-formatter.js';
 import { cliEntry, repoRoot, runCli, tsxEntry } from './test-helpers.js';
 
 const TIMEOUT = 30_000;
@@ -156,6 +157,12 @@ describe('config problems', () => {
       'package.json',
     ],
     [
+      'a wrong-type option',
+      { '.mdx-formatter.json': '{"formatMultiLineJsx": false}' },
+      [],
+      '"formatMultiLineJsx": expected an object, found false; write { "enabled": false }',
+    ],
+    [
       'a broken package.json that configures us',
       { 'package.json': '{"mdx-formatter": {},}' },
       [],
@@ -198,6 +205,36 @@ describe('config problems', () => {
       expect(result.stderr.match(/unknown option "nope"/g)).toHaveLength(1);
     },
     TIMEOUT,
+  );
+
+  it(
+    'a removed option warns once and changes neither the output nor the exit code',
+    async () => {
+      const cwd = await tempDir({
+        '.mdx-formatter.json': '{"preserveAdmonitions": {"enabled": false}}',
+        'a.md': UNFORMATTED,
+        'b.md': FORMATTED,
+      });
+
+      const result = await runCli(['--write'], { cwd });
+
+      expect(result.code).toBe(0);
+      expect(result.stderr.match(/"preserveAdmonitions" was removed in 2\.0\.0/g)).toHaveLength(1);
+      expect(await fs.readFile(path.join(cwd, 'a.md'), 'utf-8')).toBe(FORMATTED);
+    },
+    TIMEOUT,
+  );
+
+  it.each([false, true])(
+    'wrong-type settings reject with throwOnError: %s',
+    async (throwOnError) => {
+      const settings = { errorHandling: { throwOnError }, formatMultiLineJsx: false } as never;
+      const expected = '"formatMultiLineJsx": expected an object, found false';
+
+      await expect(format(UNFORMATTED, { settings })).rejects.toThrow(expected);
+      expect(() => nativeFormat(UNFORMATTED, JSON.stringify(settings))).toThrow(expected);
+      expect(() => nativeDryRunReport(UNFORMATTED, JSON.stringify(settings))).toThrow(expected);
+    },
   );
 
   it(

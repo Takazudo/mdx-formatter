@@ -4154,8 +4154,52 @@ fn leading_space_count(line: &str) -> usize {
     line.len() - line.trim_start_matches(' ').len()
 }
 
+/// 0-indexed lines whose blank runs are content: code blocks, and everything
+/// between the first and last backtick of a JSX or MDX expression.
+fn collect_code_lines(node: &Node, content: &str, protected: &mut HashSet<usize>) {
+    let mut protect_templates = |value: &str, stops: &[(usize, usize)]| {
+        let (Some(first), Some(last), Some((_, offset))) =
+            (value.find('`'), value.rfind('`'), stops.first())
+        else {
+            return;
+        };
+        let newlines = |text: &str| text.matches('\n').count();
+        let line = newlines(&content[..*offset]);
+        protected.extend(line + newlines(&value[..first])..=line + newlines(&value[..last]));
+    };
+    let mut protect_attributes = |attributes: &[AttributeContent]| {
+        for attribute in attributes {
+            match attribute {
+                AttributeContent::Expression(e) => protect_templates(&e.value, &e.stops),
+                AttributeContent::Property(property) => {
+                    if let Some(AttributeValue::Expression(e)) = &property.value {
+                        protect_templates(&e.value, &e.stops);
+                    }
+                }
+            }
+        }
+    };
+
+    match node {
+        Node::Code(code) => {
+            if let Some(position) = &code.position {
+                protected.extend(position.start.line - 1..position.end.line);
+            }
+        }
+        Node::MdxFlowExpression(e) => protect_templates(&e.value, &e.stops),
+        Node::MdxTextExpression(e) => protect_templates(&e.value, &e.stops),
+        Node::MdxJsxFlowElement(element) => protect_attributes(&element.attributes),
+        Node::MdxJsxTextElement(element) => protect_attributes(&element.attributes),
+        _ => {}
+    }
+    for child in get_children(node) {
+        collect_code_lines(child, content, protected);
+    }
+}
+
 /// Normalize consecutive empty lines to at most one empty line, except for
-/// intentional double separators between adjacent list items.
+/// intentional double separators between adjacent list items. Blank lines
+/// inside code are left as they are.
 fn normalize_empty_lines(content: &str) -> String {
     let had_trailing_newline = content.ends_with('\n');
     let lines: Vec<&str> = content.split('\n').collect();
@@ -4168,15 +4212,26 @@ fn normalize_empty_lines(content: &str) -> String {
     };
     out.extend(&lines[..i]);
 
+    let is_blank = |line: &str| line.trim().is_empty();
+    let has_work = (i..lines.len()).any(|idx| {
+        is_blank(lines[idx])
+            && (!lines[idx].is_empty() || lines.get(idx + 1).is_some_and(|next| is_blank(next)))
+    });
+    if !has_work {
+        return content.to_string();
+    }
+    let mut code_lines = HashSet::new();
+    collect_code_lines(&parser::parse(content), content, &mut code_lines);
+
     while i < lines.len() {
-        if !lines[i].trim().is_empty() {
+        if !is_blank(lines[i]) || code_lines.contains(&i) {
             out.push(lines[i]);
             i += 1;
             continue;
         }
 
         let start = i;
-        while i < lines.len() && lines[i].trim().is_empty() {
+        while i < lines.len() && is_blank(lines[i]) && !code_lines.contains(&i) {
             i += 1;
         }
         let run_len = i - start;
@@ -5493,13 +5548,12 @@ Capital continuation line.
     #[test]
     fn test_settings_from_empty_json() {
         let value = serde_json::json!({});
-        let settings = FormatterSettings::from_partial_json(&value);
+        let settings = FormatterSettings::from_partial_json(&value).unwrap();
         let defaults = FormatterSettings::default();
         assert_eq!(settings.add_empty_line_between_elements.enabled, defaults.add_empty_line_between_elements.enabled);
         assert_eq!(settings.format_yaml_frontmatter.enabled, defaults.format_yaml_frontmatter.enabled);
         assert_eq!(settings.expand_single_line_jsx.enabled, defaults.expand_single_line_jsx.enabled);
         assert_eq!(settings.error_handling.throw_on_error, defaults.error_handling.throw_on_error);
-        assert_eq!(settings.auto_detect_indent.enabled, defaults.auto_detect_indent.enabled);
     }
 
     #[test]
@@ -5508,12 +5562,11 @@ Capital continuation line.
             "addEmptyLineBetweenElements": { "enabled": false },
             "formatYamlFrontmatter": { "enabled": false, "indent": 4 }
         });
-        let settings = FormatterSettings::from_partial_json(&value);
+        let settings = FormatterSettings::from_partial_json(&value).unwrap();
         assert!(!settings.add_empty_line_between_elements.enabled);
         assert!(!settings.format_yaml_frontmatter.enabled);
         assert_eq!(settings.format_yaml_frontmatter.indent, 4);
         assert!(settings.format_multi_line_jsx.enabled);
-        assert!(settings.preserve_admonitions.enabled);
     }
 
     #[test]
@@ -5525,12 +5578,10 @@ Capital continuation line.
             "expandSingleLineJsx": { "enabled": true, "propsThreshold": 3 },
             "indentJsxContent": { "enabled": true, "indentSize": 4 },
             "addEmptyLinesInBlockJsx": { "enabled": false, "blockComponents": ["Note"] },
-            "formatYamlFrontmatter": { "enabled": false, "lineWidth": 80 },
-            "preserveAdmonitions": { "enabled": false },
-            "errorHandling": { "throwOnError": true },
-            "autoDetectIndent": { "enabled": true, "fallbackIndentSize": 4, "minConfidence": 0.8 }
+            "formatYamlFrontmatter": { "enabled": false, "indent": 4 },
+            "errorHandling": { "throwOnError": true }
         });
-        let settings = FormatterSettings::from_partial_json(&value);
+        let settings = FormatterSettings::from_partial_json(&value).unwrap();
         assert!(!settings.add_empty_line_between_elements.enabled);
         assert!(!settings.format_multi_line_jsx.enabled);
         assert_eq!(settings.format_multi_line_jsx.indent_size, 4);
@@ -5542,20 +5593,53 @@ Capital continuation line.
         assert!(!settings.add_empty_lines_in_block_jsx.enabled);
         assert_eq!(settings.add_empty_lines_in_block_jsx.block_components, vec!["Note"]);
         assert!(!settings.format_yaml_frontmatter.enabled);
-        assert_eq!(settings.format_yaml_frontmatter.line_width, 80);
-        assert!(!settings.preserve_admonitions.enabled);
+        assert_eq!(settings.format_yaml_frontmatter.indent, 4);
         assert!(settings.error_handling.throw_on_error);
-        assert!(settings.auto_detect_indent.enabled);
-        assert_eq!(settings.auto_detect_indent.fallback_indent_size, 4);
-        assert!((settings.auto_detect_indent.min_confidence - 0.8).abs() < f64::EPSILON);
     }
 
     #[test]
-    fn test_settings_invalid_json_returns_defaults() {
-        let value = serde_json::json!("not an object");
-        let settings = FormatterSettings::from_partial_json(&value);
-        let defaults = FormatterSettings::default();
-        assert_eq!(settings.add_empty_line_between_elements.enabled, defaults.add_empty_line_between_elements.enabled);
+    fn test_settings_wrong_type_is_an_error() {
+        let cases = [
+            (serde_json::json!("x"), "invalid settings: expected an object, found \"x\""),
+            (
+                serde_json::json!({ "formatMultiLineJsx": false, "indentJsxContent": { "enabled": true } }),
+                "invalid value for \"formatMultiLineJsx\": expected an object, found false; write { \"enabled\": false }",
+            ),
+            (
+                serde_json::json!({ "errorHandling": true }),
+                "invalid value for \"errorHandling\": expected an object, found true",
+            ),
+            (
+                serde_json::json!({ "formatMultiLineJsx": { "indentSize": -1 } }),
+                "invalid value for \"formatMultiLineJsx.indentSize\": expected a non-negative integer, found -1",
+            ),
+            (
+                serde_json::json!({ "formatMultiLineJsx": { "ignoreComponents": ["A", 1] } }),
+                "invalid value for \"formatMultiLineJsx.ignoreComponents\": expected an array of strings, found [\"A\",1]",
+            ),
+            (
+                serde_json::json!({ "formatYamlFrontmatter": { "quotingType": null } }),
+                "invalid value for \"formatYamlFrontmatter.quotingType\": expected a string, found null",
+            ),
+            (
+                serde_json::json!({ "formatHtmlBlocksInMdx": { "enabled": "no" } }),
+                "invalid value for \"formatHtmlBlocksInMdx.enabled\": expected a boolean, found \"no\"",
+            ),
+        ];
+        for (value, expected) in cases {
+            assert_eq!(FormatterSettings::from_partial_json(&value).unwrap_err(), expected);
+        }
+    }
+
+    #[test]
+    fn test_settings_removed_options_are_ignored() {
+        let value = serde_json::json!({
+            "autoDetectIndent": true,
+            "preserveAdmonitions": { "enabled": false },
+            "formatMultiLineJsx": { "indentType": 1, "indentSize": 4 }
+        });
+        let settings = FormatterSettings::from_partial_json(&value).unwrap();
+        assert_eq!(settings.format_multi_line_jsx.indent_size, 4);
     }
 
     // ========================================================================

@@ -37,22 +37,11 @@ describe('loadExcludePatterns', () => {
     expect(result).toEqual([]);
   });
 
-  it('should return empty array when exclude is not an array', () => {
-    const config = {
-      exclude: 'not-an-array',
-    };
-    writeFileSync(tempConfigPath, JSON.stringify(config));
-    const result = loadExcludePatterns(tempConfigPath);
-    expect(result).toEqual([]);
-  });
-
-  it('should filter out non-string values from exclude array', () => {
-    const config = {
-      exclude: ['valid/**', 123, null, 'also-valid/**'],
-    };
-    writeFileSync(tempConfigPath, JSON.stringify(config));
-    const result = loadExcludePatterns(tempConfigPath);
-    expect(result).toEqual(['valid/**', 'also-valid/**']);
+  it.each([['not-an-array'], [['valid/**', 123]]])('should reject exclude: %j', (exclude) => {
+    writeFileSync(tempConfigPath, JSON.stringify({ exclude }));
+    expect(() => loadExcludePatterns(tempConfigPath)).toThrow(
+      `invalid value for "exclude": expected an array of strings, found ${JSON.stringify(exclude)}`,
+    );
   });
 });
 
@@ -144,12 +133,70 @@ describe('loadFullConfig', () => {
       $schema: './schema.json',
       exclude: [],
       ...formatterSettings,
-      formatMultiLineJsx: { indentType: 'space' },
-      indentJsxContent: { indentType: 'space' },
       'recover-escaped-code-in-lists': 'safe',
       'recover-escaped-paragraphs-in-lists': 'heuristic',
     });
 
     expect(warnings).toEqual([]);
+  });
+
+  it('warns once per removed option, whatever its value, and ignores it', () => {
+    const removed = {
+      autoDetectIndent: { enabled: true, fallbackIndentSize: 4 },
+      preserveAdmonitions: false,
+      formatMultiLineJsx: { indentType: 'tab' },
+      indentJsxContent: { indentType: 1 },
+      formatHtmlBlocksInMdx: { formatterConfig: { parser: 'mdx', useTabs: true } },
+      formatYamlFrontmatter: { lineWidth: 80, noCompatMode: false },
+    };
+
+    const warnings = warningsFor(removed);
+
+    expect(warnings).toHaveLength(8);
+    for (const warning of warnings) expect(warning).toContain('was removed in 2.0.0');
+    expect(warnings[0]).toContain('"autoDetectIndent"');
+    expect(warnings[5]).toContain('"formatHtmlBlocksInMdx.formatterConfig.useTabs"');
+  });
+
+  it.each([
+    [{ formatMultiLineJsx: false }, '"formatMultiLineJsx": expected an object, found false; write'],
+    [{ errorHandling: true }, '"errorHandling": expected an object, found true'],
+    [{ formatMultiLineJsx: null }, '"formatMultiLineJsx": expected an object, found null'],
+    [
+      { formatMultiLineJsx: { indentSize: '4' } },
+      '"formatMultiLineJsx.indentSize": expected a non-negative integer, found "4"',
+    ],
+    [
+      { formatHtmlBlocksInMdx: { formatterConfig: { tabWidth: 1.5 } } },
+      '"formatHtmlBlocksInMdx.formatterConfig.tabWidth": expected a non-negative integer, found 1.5',
+    ],
+    [
+      { addEmptyLinesInBlockJsx: { blockComponents: 'Note' } },
+      '"addEmptyLinesInBlockJsx.blockComponents": expected an array of strings, found "Note"',
+    ],
+    [
+      { formatYamlFrontmatter: { quotingType: 1 } },
+      '"formatYamlFrontmatter.quotingType": expected a string, found 1',
+    ],
+    [
+      { expandSingleLineJsx: { enabled: 'yes' } },
+      '"expandSingleLineJsx.enabled": expected a boolean, found "yes"',
+    ],
+  ])('rejects %j from a file and from the API', (config, message) => {
+    writeFileSync(tempConfigPath, JSON.stringify(config));
+
+    expect(() => loadFullConfig({ config: tempConfigPath })).toThrow(
+      `Invalid config in '${tempConfigPath}': invalid value for ${message}`,
+    );
+    expect(() => loadFullConfig({ settings: config as never })).toThrow(
+      `Invalid config in the "settings" argument: invalid value for ${message}`,
+    );
+  });
+
+  it('treats undefined in API settings as not set', () => {
+    const { settings } = loadFullConfig({
+      settings: { formatMultiLineJsx: { indentSize: undefined }, errorHandling: undefined },
+    });
+    expect(settings.formatMultiLineJsx.enabled).toBe(true);
   });
 });

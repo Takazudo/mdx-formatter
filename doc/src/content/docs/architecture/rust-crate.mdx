@@ -60,9 +60,7 @@ let formatted = mdx_formatter_core::format(content, &settings);
 | `indent_jsx_content` | `IndentJsxContentSetting` | disabled | Indent JSX content |
 | `add_empty_lines_in_block_jsx` | `AddEmptyLinesInBlockJsxSetting` | enabled | Empty lines in block JSX |
 | `format_yaml_frontmatter` | `FormatYamlFrontmatterSetting` | enabled | Format YAML frontmatter |
-| `preserve_admonitions` | `PreserveAdmonitionsSetting` | enabled | No effect; admonitions are always preserved |
 | `error_handling` | `ErrorHandlingSetting` | off | Throw on parse errors |
-| `auto_detect_indent` | `AutoDetectIndentSetting` | disabled | No effect |
 
 ### Loading from JSON
 
@@ -75,8 +73,10 @@ let json: serde_json::Value = serde_json::json!({
     "addEmptyLineBetweenElements": { "enabled": false },
     "formatMultiLineJsx": { "indentSize": 4 }
 });
-let settings = FormatterSettings::from_partial_json(&json);
+let settings = FormatterSettings::from_partial_json(&json)?;
 ```
+
+The error is a `String` that names the option whose value has the wrong type. Unknown options are ignored.
 
 JSON field names use camelCase (matching the TypeScript/config file convention), while Rust struct fields use snake_case.
 

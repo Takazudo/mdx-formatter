@@ -7,7 +7,7 @@ sidebar_label: Options
 
 Every option can be set via [config file](../overview/configuration) or programmatic API. Each rule has an `enabled` flag that can be toggled independently.
 
-These options are accepted but have no effect: `autoDetectIndent`, `preserveAdmonitions.enabled`, `formatYamlFrontmatter.lineWidth`, `formatYamlFrontmatter.noCompatMode`, `formatHtmlBlocksInMdx.formatterConfig.parser` and `useTabs`, and `indentType` on the JSX rules.
+Version 2.0.0 removed the options that never had an effect: `autoDetectIndent`, `preserveAdmonitions`, `formatYamlFrontmatter.lineWidth`, `formatYamlFrontmatter.noCompatMode`, `formatHtmlBlocksInMdx.formatterConfig.parser` and `useTabs`, and `indentType` on the JSX rules. A config that still has one keeps working with a warning; delete the key.
 
 ## Full Configuration Example
 

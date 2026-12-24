@@ -1,5 +1,5 @@
 /**
- * Markdown Formatter Settings - 10 Rules
+ * Markdown Formatter Settings
  * Each option can be toggled on/off independently
  */
 
@@ -28,9 +28,7 @@ export const formatterSettings: FormatterSettings = {
     enabled: true,
     description: 'Format all HTML blocks within MDX',
     formatterConfig: {
-      parser: 'html',
       tabWidth: 2,
-      useTabs: false,
     },
   },
 
@@ -67,31 +65,14 @@ export const formatterSettings: FormatterSettings = {
     description: 'Format YAML frontmatter using proper YAML formatting rules',
     // YAML formatting options
     indent: 2, // Number of spaces for indentation
-    lineWidth: 100, // Maximum line width for folded strings
     quotingType: '"', // Quote type for strings that need quoting: '"' or "'"
     forceQuotes: false, // Force quotes on all string values
-    noCompatMode: true, // Use YAML 1.2 spec (not 1.1)
     fixUnsafeValues: true, // Pre-process YAML to quote values containing special characters like colons
   },
 
-  // Rule 8: Preserve Docusaurus admonitions
-  preserveAdmonitions: {
-    enabled: true,
-    description: 'Keep Docusaurus admonitions (:::note, :::tip, etc.) intact',
-  },
-
-  // Rule 9: Error handling behavior
+  // Rule 8: Error handling behavior
   errorHandling: {
     throwOnError: false, // Don't throw error, return original content with warning
     description: 'How to handle parsing errors - return original or throw',
-  },
-
-  // Rule 10: Auto-detect indentation from file content
-  autoDetectIndent: {
-    enabled: false,
-    description: 'Automatically detect indentation style from file content',
-    fallbackIndentSize: 2, // Default indent size if detection fails
-    fallbackIndentType: 'space', // Default indent type ('space' or 'tab')
-    minConfidence: 0.7, // Minimum confidence score to use detected indentation
   },
 };
