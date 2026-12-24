@@ -269,8 +269,13 @@ export async function discoverFiles(
     }
   }
 
+  // Glob traversal order differs between runs and machines; code-unit order does not.
+  const files = [...filesByAbsolutePath.entries()]
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([, file]) => file);
+
   return {
-    files: [...filesByAbsolutePath.values()],
+    files,
     anyMatchedBeforeFilter,
     badOperands,
   };
