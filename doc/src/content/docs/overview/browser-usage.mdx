@@ -8,11 +8,7 @@ sidebar_position: 8
 
 For browser environments, use the dedicated WASM package. The main `@takazudo/mdx-formatter` package uses a native Rust module (napi-rs) that only works in Node.js.
 
-:::note
-
-`@takazudo/mdx-formatter-wasm` on npm is still version 1.0.0 (March 2026), so it lacks the rules and fixes added to the main package since then.
-
-:::
+The WASM package is released together with the main package, with the same version and the same rules.
 
 ## Installation
 
@@ -41,7 +37,7 @@ const formatted2 = format("# Hello\nSome text", settings);
 
 `format()` throws when the settings are not valid JSON or an option has a value of the wrong type.
 
-See the [Playground](../playground) for a live example. It runs the current engine, not the npm package above.
+See the [Playground](../playground) for a live example.
 
 ## Detecting MDX
 
