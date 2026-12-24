@@ -11,4 +11,4 @@ This section describes how each type of content is formatted.
 
 ## How It Works
 
-The `format()` function runs up to 3 iterations until output stabilizes. Most files converge in a single pass. If parsing fails, the original content is returned unchanged.
+The formatter repeats its pass until the output stops changing. If it does not settle, the original content is returned unchanged. See [Architecture](../architecture) for the reasons.

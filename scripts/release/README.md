@@ -21,7 +21,7 @@ Stable versions only. Every release publishes under `latest` and then moves `nex
 
 ### How to dispatch the coordinator
 
-- **Claude Code Cloud:** the GitHub MCP tool `actions_run_trigger` with `method: run_workflow`, `workflow_id: release-coordinator.yml`, `ref: main`, `inputs: { version, sha, dry_run }`. Read the result back with `actions_list` (`list_workflow_runs` for `release-coordinator.yml`, then `release.yml` filtered by branch `v<version>`) and match runs by title, SHA, run id and attempt. Cloud's `gh` is not authenticated, and its git proxy may refuse tag pushes; neither is needed for this route. Whether the MCP connection may dispatch is proven only by the first dispatch.
+- **Claude Code Cloud:** the GitHub MCP tool `actions_run_trigger` with `method: run_workflow`, `workflow_id: release-coordinator.yml`, `ref: main`, `inputs: { version, sha, dry_run }`. Read the result back with `actions_list` (`list_workflow_runs` for `release-coordinator.yml`, then `release.yml` filtered by branch `v<version>`) and match runs by title, SHA, run id and attempt. Where that tool is missing, `gh api -X POST repos/Takazudo/mdx-formatter/actions/workflows/release-coordinator.yml/dispatches` with the same inputs works. Its git proxy may refuse tag pushes; this route does not need them.
 - **Actions UI (fallback):** Actions → _Release coordinator_ → _Run workflow_ → branch `main`, fill `version` and `sha`.
 - **Local with `gh`:** `gh workflow run release-coordinator.yml --ref main -f version=<v> -f sha=<sha> -f dry_run=true`.
 

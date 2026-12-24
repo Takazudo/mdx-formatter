@@ -7,6 +7,8 @@ sidebar_label: Options
 
 Every option can be set via [config file](../overview/configuration) or programmatic API. Each rule has an `enabled` flag that can be toggled independently.
 
+These options are accepted but have no effect: `autoDetectIndent`, `preserveAdmonitions.enabled`, `formatYamlFrontmatter.lineWidth`, `formatYamlFrontmatter.noCompatMode`, `formatHtmlBlocksInMdx.formatterConfig.parser` and `useTabs`, and `indentType` on the JSX rules.
+
 ## Full Configuration Example
 
 ```json
@@ -24,9 +26,7 @@ Every option can be set via [config file](../overview/configuration) or programm
   "formatHtmlBlocksInMdx": {
     "enabled": true,
     "formatterConfig": {
-      "parser": "html",
-      "tabWidth": 2,
-      "useTabs": false
+      "tabWidth": 2
     }
   },
   "expandSingleLineJsx": {
@@ -45,20 +45,9 @@ Every option can be set via [config file](../overview/configuration) or programm
   "formatYamlFrontmatter": {
     "enabled": true,
     "indent": 2,
-    "lineWidth": 100,
     "quotingType": "\"",
     "forceQuotes": false,
-    "noCompatMode": true,
     "fixUnsafeValues": true
-  },
-  "preserveAdmonitions": {
-    "enabled": true
-  },
-  "autoDetectIndent": {
-    "enabled": false,
-    "fallbackIndentSize": 2,
-    "fallbackIndentType": "space",
-    "minConfidence": 0.7
   },
   "errorHandling": {
     "throwOnError": false
