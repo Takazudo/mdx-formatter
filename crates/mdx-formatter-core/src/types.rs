@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 /// Individual rule: add empty lines between markdown elements
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -24,7 +25,6 @@ pub struct FormatMultiLineJsxSetting {
     pub enabled: bool,
     pub description: String,
     pub indent_size: usize,
-    pub indent_type: Option<String>,
     pub ignore_components: Vec<String>,
     pub preserve_template_literal_indent: bool,
 }
@@ -35,28 +35,23 @@ impl Default for FormatMultiLineJsxSetting {
             enabled: true,
             description: "Format JSX/HTML with proper indentation".into(),
             indent_size: 2,
-            indent_type: None,
             ignore_components: vec![],
             preserve_template_literal_indent: true,
         }
     }
 }
 
-/// Formatter config for HTML blocks (parser, tab width, use tabs)
+/// Formatter config for HTML blocks
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct HtmlFormatterConfig {
-    pub parser: String,
     pub tab_width: usize,
-    pub use_tabs: bool,
 }
 
 impl Default for HtmlFormatterConfig {
     fn default() -> Self {
         Self {
-            parser: "html".into(),
             tab_width: 2,
-            use_tabs: false,
         }
     }
 }
@@ -107,7 +102,6 @@ pub struct IndentJsxContentSetting {
     pub enabled: bool,
     pub description: String,
     pub indent_size: usize,
-    pub indent_type: Option<String>,
     pub container_components: Vec<String>,
 }
 
@@ -117,7 +111,6 @@ impl Default for IndentJsxContentSetting {
             enabled: false,
             description: "Add indentation to content inside JSX components".into(),
             indent_size: 2,
-            indent_type: None,
             container_components: vec![],
         }
     }
@@ -151,10 +144,8 @@ pub struct FormatYamlFrontmatterSetting {
     pub enabled: bool,
     pub description: String,
     pub indent: usize,
-    pub line_width: usize,
     pub quoting_type: String,
     pub force_quotes: bool,
-    pub no_compat_mode: bool,
     pub fix_unsafe_values: bool,
 }
 
@@ -164,28 +155,9 @@ impl Default for FormatYamlFrontmatterSetting {
             enabled: true,
             description: "Format YAML frontmatter using proper YAML formatting rules".into(),
             indent: 2,
-            line_width: 100,
             quoting_type: "\"".into(),
             force_quotes: false,
-            no_compat_mode: true,
             fix_unsafe_values: true,
-        }
-    }
-}
-
-/// Individual rule: preserve admonitions
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-pub struct PreserveAdmonitionsSetting {
-    pub enabled: bool,
-    pub description: String,
-}
-
-impl Default for PreserveAdmonitionsSetting {
-    fn default() -> Self {
-        Self {
-            enabled: true,
-            description: "Keep Docusaurus admonitions (:::note, :::tip, etc.) intact".into(),
         }
     }
 }
@@ -203,29 +175,6 @@ impl Default for ErrorHandlingSetting {
         Self {
             throw_on_error: false,
             description: "How to handle parsing errors - return original or throw".into(),
-        }
-    }
-}
-
-/// Individual rule: auto-detect indentation
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-pub struct AutoDetectIndentSetting {
-    pub enabled: bool,
-    pub description: String,
-    pub fallback_indent_size: usize,
-    pub fallback_indent_type: String,
-    pub min_confidence: f64,
-}
-
-impl Default for AutoDetectIndentSetting {
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            description: "Automatically detect indentation style from file content".into(),
-            fallback_indent_size: 2,
-            fallback_indent_type: "space".into(),
-            min_confidence: 0.7,
         }
     }
 }
@@ -347,9 +296,7 @@ pub struct FormatterSettings {
     pub indent_jsx_content: IndentJsxContentSetting,
     pub add_empty_lines_in_block_jsx: AddEmptyLinesInBlockJsxSetting,
     pub format_yaml_frontmatter: FormatYamlFrontmatterSetting,
-    pub preserve_admonitions: PreserveAdmonitionsSetting,
     pub error_handling: ErrorHandlingSetting,
-    pub auto_detect_indent: AutoDetectIndentSetting,
 
     /// List normalize rule bundle. All five rules share a flat top-level key
     /// surface in the public config (see `config.rs` for the lift-in/out glue):
@@ -361,14 +308,57 @@ pub struct FormatterSettings {
 }
 
 impl FormatterSettings {
-    /// Create settings from a partial JSON value, merging with defaults.
+    /// Create settings from a partial JSON value; missing options get their
+    /// defaults and unknown ones are ignored.
     ///
-    /// Uses serde deserialization with `#[serde(default)]` to automatically
-    /// fill missing fields from Default impls. All 10 settings fields are
-    /// supported with camelCase JSON keys.
-    pub fn from_partial_json(value: &serde_json::Value) -> Self {
-        serde_json::from_value(value.clone()).unwrap_or_default()
+    /// An option of the wrong type is an error that names its path.
+    pub fn from_partial_json(value: &Value) -> Result<Self, String> {
+        let defaults = serde_json::to_value(Self::default()).map_err(|e| e.to_string())?;
+        check_option_types(value, &defaults, "")?;
+        serde_json::from_value(value.clone()).map_err(|e| e.to_string())
     }
+}
+
+/// Compare `value` with the default at the same path. Keep the wording in step
+/// with `findTypeError` in `src/load-config.ts`.
+fn check_option_types(value: &Value, default: &Value, path: &str) -> Result<(), String> {
+    let expected = match default {
+        Value::Object(known) => match value.as_object() {
+            Some(options) => {
+                return options
+                    .iter()
+                    .filter_map(|(key, child)| known.get(key).map(|default| (key, child, default)))
+                    .try_for_each(|(key, child, default)| {
+                        let separator = if path.is_empty() { "" } else { "." };
+                        check_option_types(child, default, &format!("{path}{separator}{key}"))
+                    });
+            }
+            None => "an object",
+        },
+        Value::Array(_) => match value.as_array() {
+            Some(items) if items.iter().all(Value::is_string) => return Ok(()),
+            _ => "an array of strings",
+        },
+        Value::Bool(_) if value.is_boolean() => return Ok(()),
+        Value::Bool(_) => "a boolean",
+        Value::Number(_) if value.is_u64() => return Ok(()),
+        Value::Number(_) => "a non-negative integer",
+        _ if value.is_string() => return Ok(()),
+        _ => "a string",
+    };
+
+    if path.is_empty() {
+        return Err(format!("invalid settings: expected {expected}, found {value}"));
+    }
+    let hint = match value {
+        Value::Bool(enabled) if default.get("enabled").is_some() => {
+            format!("; write {{ \"enabled\": {enabled} }}")
+        }
+        _ => String::new(),
+    };
+    Err(format!(
+        "invalid value for \"{path}\": expected {expected}, found {value}{hint}"
+    ))
 }
 
 /// Formatter operations — line-based edits to apply to source text

@@ -12,7 +12,7 @@ fn resolve_settings(settings_json: Option<String>) -> napi::Result<FormatterSett
         // the rest via the camelCase serde path. Calling
         // `from_partial_json` directly here silently dropped the keys (see
         // issue #88 — baseline "formatter is innocent" regression).
-        mdx_formatter_core::from_public_json(&partial)
+        mdx_formatter_core::from_public_json(&partial).map_err(napi::Error::from_reason)?
     } else {
         FormatterSettings::default()
     })

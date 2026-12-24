@@ -36,8 +36,17 @@ const LIST_NORMALIZE_VALUES: Record<string, string[]> = {
   'recover-escaped-paragraphs-in-lists': ['off', 'heuristic', 'aggressive'],
 };
 
-/** Valid rule keys that have no default, so `formatterSettings` lacks them. */
-const KEYS_WITHOUT_DEFAULT = ['formatMultiLineJsx.indentType', 'indentJsxContent.indentType'];
+/** Options that never had an effect and were removed in 2.0.0. */
+const REMOVED_OPTIONS = [
+  'autoDetectIndent',
+  'preserveAdmonitions',
+  'formatMultiLineJsx.indentType',
+  'indentJsxContent.indentType',
+  'formatHtmlBlocksInMdx.formatterConfig.parser',
+  'formatHtmlBlocksInMdx.formatterConfig.useTabs',
+  'formatYamlFrontmatter.lineWidth',
+  'formatYamlFrontmatter.noCompatMode',
+];
 
 interface FileConfig {
   source: string;
@@ -111,7 +120,55 @@ function findConfigFile(configPath?: string): FileConfig | null {
   return requireObject(`'package.json' ("mdx-formatter" key)`, pkg['mdx-formatter']);
 }
 
-/** One message per unknown key or invalid list-normalize value. */
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === 'string');
+}
+
+/**
+ * Describe the first option in `value` whose type differs from its default at
+ * the same path. Keep the wording in step with `check_option_types` in
+ * crates/mdx-formatter-core/src/types.rs.
+ */
+function findTypeError(value: unknown, defaultValue: unknown, path = ''): string | undefined {
+  let expected: string;
+  if (isPlainObject(defaultValue)) {
+    if (isPlainObject(value)) {
+      for (const [key, child] of Object.entries(value)) {
+        // `undefined` can only come from the JS API, where it means "not set".
+        if (child === undefined || !Object.hasOwn(defaultValue, key)) continue;
+        const error = findTypeError(child, defaultValue[key], path ? `${path}.${key}` : key);
+        if (error !== undefined) return error;
+      }
+      return undefined;
+    }
+    expected = 'an object';
+  } else if (Array.isArray(defaultValue)) {
+    if (isStringArray(value)) return undefined;
+    expected = 'an array of strings';
+  } else if (typeof defaultValue === 'number') {
+    if (Number.isSafeInteger(value) && (value as number) >= 0) return undefined;
+    expected = 'a non-negative integer';
+  } else {
+    if (typeof value === typeof defaultValue) return undefined;
+    expected = `a ${typeof defaultValue}`;
+  }
+
+  const found = JSON.stringify(value) ?? String(value);
+  if (path === '') return `expected ${expected}, found ${found}`;
+  const hint =
+    typeof value === 'boolean' && isPlainObject(defaultValue) && 'enabled' in defaultValue
+      ? `; write { "enabled": ${value} }`
+      : '';
+  return `invalid value for "${path}": expected ${expected}, found ${found}${hint}`;
+}
+
+/** Throw when a known option has a value of the wrong type. */
+function checkOptionTypes(source: string, options: unknown, defaults: object): void {
+  const error = findTypeError(options, defaults);
+  if (error !== undefined) throw new Error(`Invalid config in ${source}: ${error}`);
+}
+
+/** One message per unknown or removed key, or invalid list-normalize value. */
 function collectConfigWarnings({ source, config }: FileConfig): string[] {
   const warnings: string[] = [];
 
@@ -135,10 +192,12 @@ function collectConfigWarnings({ source, config }: FileConfig): string[] {
           continue;
         }
       }
+      if (REMOVED_OPTIONS.includes(path)) {
+        warnings.push(`${source}: option "${path}" was removed in 2.0.0; it had no effect`);
+        continue;
+      }
       if (!Object.hasOwn(known, key)) {
-        if (!KEYS_WITHOUT_DEFAULT.includes(path)) {
-          warnings.push(`${source}: unknown option "${path}" is ignored`);
-        }
+        warnings.push(`${source}: unknown option "${path}" is ignored`);
         continue;
       }
       const knownChild = known[key];
@@ -173,10 +232,9 @@ export function loadFullConfig(options: FormatOptions = {}): {
   let warnings: string[] = [];
   if (fileConfig) {
     const { config } = fileConfig;
+    checkOptionTypes(fileConfig.source, config, { ...formatterSettings, exclude: [] });
     warnings = collectConfigWarnings(fileConfig);
-    if (Array.isArray(config.exclude)) {
-      excludePatterns = config.exclude.filter((item): item is string => typeof item === 'string');
-    }
+    if (config.exclude !== undefined) excludePatterns = config.exclude as string[];
     const formatterConfig = { ...config };
     delete formatterConfig.exclude;
     settings = mergeSettings(settings, formatterConfig);
@@ -184,6 +242,7 @@ export function loadFullConfig(options: FormatOptions = {}): {
 
   // Layer 3: Programmatic options
   if (options.settings) {
+    checkOptionTypes('the "settings" argument', options.settings, formatterSettings);
     settings = mergeSettings(settings, options.settings as Record<string, unknown>);
   }
 

@@ -200,7 +200,7 @@ pub fn load_full_config_from(
         }
     }
 
-    let mut settings = FormatterSettings::from_partial_json(&settings_json);
+    let mut settings = FormatterSettings::from_partial_json(&settings_json).unwrap_or_default();
     settings.list_normalize = list_normalize;
 
     FullConfig {
@@ -229,7 +229,10 @@ pub fn load_config(config_path: Option<&str>, programmatic: Option<&Value>) -> F
 /// This is the glue `load_full_config_from` does for the on-disk config
 /// path. Without this (or that), the kebab-case keys are silently dropped
 /// because `FormatterSettings::list_normalize` is `#[serde(skip)]`.
-pub fn from_public_json(value: &Value) -> FormatterSettings {
+///
+/// An option of the wrong type is an error; an invalid list-normalize mode
+/// falls back to its default.
+pub fn from_public_json(value: &Value) -> Result<FormatterSettings, String> {
     let list_normalize = extract_list_normalize(value);
 
     let mut settings_json = value.clone();
@@ -239,9 +242,9 @@ pub fn from_public_json(value: &Value) -> FormatterSettings {
         }
     }
 
-    let mut settings = FormatterSettings::from_partial_json(&settings_json);
+    let mut settings = FormatterSettings::from_partial_json(&settings_json)?;
     settings.list_normalize = list_normalize;
-    settings
+    Ok(settings)
 }
 
 /// Load exclude patterns from config file.
@@ -771,7 +774,7 @@ mod tests {
             "recover-escaped-tables-in-lists": "aggressive",
             "recover-escaped-paragraphs-in-lists": "heuristic",
         });
-        let settings = from_public_json(&json);
+        let settings = from_public_json(&json).unwrap();
         assert_eq!(
             settings.list_normalize.tighten_list_continuations,
             TightenListContinuationsMode::Off
@@ -800,7 +803,7 @@ mod tests {
             "addEmptyLineBetweenElements": { "enabled": false },
             "tighten-list-continuations": "off",
         });
-        let settings = from_public_json(&json);
+        let settings = from_public_json(&json).unwrap();
         assert!(
             !settings.add_empty_line_between_elements.enabled,
             "camelCase key must still apply"
@@ -814,7 +817,7 @@ mod tests {
     #[test]
     fn from_public_json_empty_is_all_defaults() {
         let json: Value = serde_json::json!({});
-        let settings = from_public_json(&json);
+        let settings = from_public_json(&json).unwrap();
         assert_eq!(
             settings.list_normalize.tighten_list_continuations,
             TightenListContinuationsMode::Heuristic,

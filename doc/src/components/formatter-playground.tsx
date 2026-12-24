@@ -44,8 +44,6 @@ interface SettingsValues {
   addEmptyLinesInBlockJsx: boolean;
   blockComponents: string;
   formatYamlFrontmatter: boolean;
-  preserveAdmonitions: boolean;
-  autoDetectIndent: boolean;
 }
 
 const TEXTAREA_CLASS =
@@ -104,8 +102,6 @@ function buildFormatterSettings(s: SettingsValues): Record<string, unknown> {
       blockComponents: splitComponents(s.blockComponents),
     },
     formatYamlFrontmatter: { enabled: s.formatYamlFrontmatter },
-    preserveAdmonitions: { enabled: s.preserveAdmonitions },
-    autoDetectIndent: { enabled: s.autoDetectIndent },
   };
 }
 
@@ -215,8 +211,6 @@ export default function FormatterPlayground() {
   const addEmptyLinesInBlockJsx = signal(true);
   const blockComponents = signal('');
   const formatYamlFrontmatter = signal(true);
-  const preserveAdmonitions = signal(true);
-  const autoDetectIndent = signal(false);
 
   const formatDisabled = computed(() => isFormatting.value || input.value.trim() === '');
   const formatLabel = computed(() => (isFormatting.value ? 'Formatting...' : 'Format'));
@@ -248,8 +242,6 @@ export default function FormatterPlayground() {
           addEmptyLinesInBlockJsx: addEmptyLinesInBlockJsx.value,
           blockComponents: blockComponents.value,
           formatYamlFrontmatter: formatYamlFrontmatter.value,
-          preserveAdmonitions: preserveAdmonitions.value,
-          autoDetectIndent: autoDetectIndent.value,
         }),
       );
       output.value = wasm.format(input.value, settingsJson);
@@ -301,8 +293,6 @@ export default function FormatterPlayground() {
                   />
                 </SettingRow>
                 <SettingRow label="formatYamlFrontmatter" enabled={formatYamlFrontmatter} />
-                <SettingRow label="preserveAdmonitions" enabled={preserveAdmonitions} />
-                <SettingRow label="autoDetectIndent" enabled={autoDetectIndent} />
               </div>
 
               {/* Text input settings — full width to avoid overlap */}

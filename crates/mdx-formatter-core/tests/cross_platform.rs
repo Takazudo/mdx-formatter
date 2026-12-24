@@ -1317,7 +1317,7 @@ fn settings_from_partial_json_basic() {
     let json: serde_json::Value = serde_json::json!({
         "addEmptyLineBetweenElements": { "enabled": false }
     });
-    let settings = FormatterSettings::from_partial_json(&json);
+    let settings = FormatterSettings::from_partial_json(&json).unwrap();
     assert!(!settings.add_empty_line_between_elements.enabled);
 }
 
@@ -1329,7 +1329,7 @@ fn settings_from_partial_json_block_components() {
             "blockComponents": ["InfoBox", "Note"]
         }
     });
-    let settings = FormatterSettings::from_partial_json(&json);
+    let settings = FormatterSettings::from_partial_json(&json).unwrap();
     assert!(settings.add_empty_lines_in_block_jsx.enabled);
     assert_eq!(
         settings.add_empty_lines_in_block_jsx.block_components,
@@ -1340,7 +1340,7 @@ fn settings_from_partial_json_block_components() {
 #[test]
 fn settings_from_partial_json_empty() {
     let json: serde_json::Value = serde_json::json!({});
-    let settings = FormatterSettings::from_partial_json(&json);
+    let settings = FormatterSettings::from_partial_json(&json).unwrap();
     // Should use defaults
     assert!(settings.add_empty_line_between_elements.enabled);
     assert!(settings.format_multi_line_jsx.enabled);
