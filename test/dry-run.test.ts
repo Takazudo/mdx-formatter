@@ -5,8 +5,7 @@
  *   - a file with rule-triggering content produces a non-empty report,
  *     writes NOTHING to stdout, everything to stderr, and leaves the file
  *     byte-identical on disk;
- *   - a file with zero normalizations produces an empty report and exits 0;
- *   - the report format matches the Rust CLI's so tooling can consume either.
+ *   - a file with zero normalizations produces an empty report and exits 0.
  */
 
 import { describe, it, expect } from 'vitest';
