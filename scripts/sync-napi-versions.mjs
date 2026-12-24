@@ -14,7 +14,7 @@
  * Exits non-zero with a clear error if the root version is missing or invalid.
  * Re-running the script on an already-synced tree is a no-op.
  *
- * Uses only Node stdlib. Requires Node >= 18.
+ * Uses only Node stdlib. Requires Node >= 22.12.
  */
 
 import { readFileSync, writeFileSync } from 'node:fs';

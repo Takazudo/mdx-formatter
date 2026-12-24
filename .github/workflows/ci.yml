@@ -16,7 +16,8 @@ jobs:
     timeout-minutes: 20
     strategy:
       matrix:
-        node-version: [18, 20, 22]
+        # The first entry is the lowest version that package.json "engines" allows.
+        node-version: ['22.12', '24', '26']
     steps:
       - uses: actions/checkout@v7
       # pnpm comes from mise.toml; the matrix sets the Node.js version under test.
@@ -31,10 +32,12 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm build:rust
       - run: cargo test
-        if: matrix.node-version == 20
+        if: matrix.node-version == '24'
       - run: pnpm prettier --check .
       - run: pnpm format:check
+      # eslint 10 needs Node.js 22.13 or later.
       - run: pnpm lint
+        if: matrix.node-version != '22.12'
       - run: pnpm build
       - run: pnpm test
       - run: node --test scripts/release/*.node-test.mjs
