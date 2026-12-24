@@ -15,7 +15,7 @@ AST-based markdown and MDX formatter with Japanese text support, powered by a Ru
 npm install @takazudo/mdx-formatter
 ```
 
-Node.js 18 or later on macOS (arm64, x64), Linux (x64, glibc) or Windows (x64).
+Node.js 22.12 or later on macOS (arm64, x64), Linux (x64, glibc) or Windows (x64).
 
 ## Usage
 

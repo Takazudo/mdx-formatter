@@ -17,7 +17,7 @@
  * Supports macOS (darwin) and Linux only. Windows release binaries are
  * produced by the CI cross-build workflow (release.yml), not this script.
  *
- * Uses only Node stdlib. Requires Node >= 18.
+ * Uses only Node stdlib. Requires Node >= 22.12.
  */
 
 import { execFileSync } from 'node:child_process';

@@ -5,7 +5,7 @@ Markdown/MDX formatter: a Rust engine (`crates/`) behind a thin TypeScript packa
 - **All formatting logic belongs in `crates/`.** `src/` has no fallback engine. After changing Rust code run `pnpm build:rust`; otherwise `pnpm test` runs against the old native module
 - **Never damage a user's file.** When a rule cannot be sure of its result, leave the text as written
 - **pnpm settings** live in `pnpm-workspace.yaml`, not `.npmrc`. `mise.toml` pins Node.js and pnpm; keep `packageManager` in step with it
-- The published package supports Node.js 18, but the doc site needs a much newer Node.js (see `doc/CLAUDE.md`)
+- The published package supports Node.js 22.12, but the doc site needs a much newer Node.js (see `doc/CLAUDE.md`)
 
 ## Conventions
 
