@@ -1,7 +1,7 @@
 // Static policy checks for the release workflows. These read the YAML only;
 // they never call GitHub or npm.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
 import yaml from 'js-yaml';
 import { NATIVES, WASM } from './package-list.mjs';
@@ -10,15 +10,17 @@ const read = (name) =>
   readFileSync(new URL(`../../.github/workflows/${name}`, import.meta.url), 'utf8');
 const load = (name) => yaml.load(read(name));
 
-const tokenPattern = /NPM_TOKEN|NPM_STAGE_TOKEN|NODE_AUTH_TOKEN|_authToken|npm whoami/;
+const tokenPattern = /NPM_\w*TOKEN|NODE_AUTH_TOKEN|_authToken|npm whoami/;
 
-test('release, repair and coordinator workflows carry no npm token or fallback', () => {
-  for (const name of ['release.yml', 'repair-tags.yml', 'release-coordinator.yml']) {
+test('no workflow carries an npm token or a staging fallback', () => {
+  const names = readdirSync(new URL('../../.github/workflows/', import.meta.url));
+  assert.ok(names.includes('release.yml'));
+  for (const name of names) {
     const lines = read(name)
       .split('\n')
       .filter((line) => !/^\s*#/.test(line));
-    const offenders = lines.filter((line) => tokenPattern.test(line));
-    assert.deepEqual(offenders, [], `${name} still references npm token auth`);
+    const offenders = lines.filter((line) => tokenPattern.test(line) || /npm stage/.test(line));
+    assert.deepEqual(offenders, [], `${name} references npm token auth or staging`);
   }
 });
 
@@ -40,12 +42,7 @@ const repair = () => load('repair-tags.yml');
 const steps = (wf) => Object.values(wf.jobs).flatMap((job) => job.steps ?? []);
 
 test('workflow inputs and job outputs never reach shell through ${{ }} interpolation', () => {
-  for (const name of [
-    'release.yml',
-    'repair-tags.yml',
-    'release-coordinator.yml',
-    'bootstrap-arm-package.yml',
-  ]) {
+  for (const name of ['release.yml', 'repair-tags.yml', 'release-coordinator.yml']) {
     for (const step of steps(load(name))) {
       if (!step.run) continue;
       assert.doesNotMatch(
@@ -152,20 +149,4 @@ test('release.yml builds every packed binary and the WASM files', () => {
   const targets = release().jobs.build.strategy.matrix.settings.map((s) => `bindings-${s.target}`);
   const expected = [...NATIVES.map((n) => n.artifact.split('/')[0]), WASM.artifact];
   assert.deepEqual(targets.sort(), expected.sort());
-});
-
-test('bootstrap: manual, dry run by default, no OIDC, token only in the staging step', () => {
-  const wf = load('bootstrap-arm-package.yml');
-  assert.deepEqual(Object.keys(wf.on), ['workflow_dispatch']);
-  assert.equal(wf.on.workflow_dispatch.inputs.dry_run.default, true);
-  assert.deepEqual(wf.permissions, { contents: 'read' });
-  for (const job of Object.values(wf.jobs)) assert.equal(job.permissions, undefined);
-  const withSecret = steps(wf).filter((s) => JSON.stringify(s).includes('secrets.'));
-  assert.deepEqual(
-    withSecret.map((s) => s.name),
-    ['Stage'],
-  );
-  assert.equal(withSecret[0].if, 'inputs.dry_run == false');
-  assert.equal(read('bootstrap-arm-package.yml').match(/secrets\./g).length, 1);
-  for (const step of steps(wf)) assert.doesNotMatch(step.run ?? '', /npm publish|npm dist-tag/);
 });

@@ -329,7 +329,7 @@ test('a package that is new to the release line gets both tags', async () => {
   const wasm = npm.state.get('@takazudo/mdx-formatter-wasm');
   Object.assign(wasm, { versions: ['1.0.0', '2.0.0'], tags: { latest: '1.0.0' } });
   const arm = npm.state.get('@takazudo/mdx-formatter-linux-arm64-gnu');
-  Object.assign(arm, { versions: ['0.0.0-stage', '0.0.1', '2.0.0'], tags: { latest: '0.0.1' } });
+  Object.assign(arm, { versions: ['0.0.1', '2.0.0'], tags: { latest: '0.0.1' } });
   await assertNoDowngrade(npm, '2.0.0');
   await synchronizeRelease(npm, '2.0.0', instant);
   for (const pkg of packages)

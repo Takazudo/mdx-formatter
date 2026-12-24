@@ -306,8 +306,9 @@ test('the first release with a new package is not a regression, but a missing pa
   const arm = '@takazudo/mdx-formatter-linux-arm64-gnu';
   const first = fakeRegistry();
   first.state.get(wasm).tags = { latest: '1.0.0' };
-  for (const latest of ['0.0.1', '0.0.0-stage']) {
-    first.state.get(arm).tags = { latest };
+  // What the reservation in README.md leaves on npm. A publish with --tag next sets both tags.
+  for (const tags of [{ latest: '0.0.1' }, { latest: '0.0.1', next: '0.0.1' }]) {
+    first.state.get(arm).tags = tags;
     const gate = await coordinateGate(fakeIo({ registry: first }), { version: VERSION, sha: SHA });
     assert.equal(gate.registry.summary, 'absent');
     assert.equal(gate.registry.tagsSynced, false);
