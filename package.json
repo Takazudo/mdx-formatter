@@ -1,6 +1,6 @@
 {
   "name": "@takazudo/mdx-formatter",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "AST-based markdown and MDX formatter with Japanese text support",
   "type": "module",
   "main": "dist/index.js",
@@ -89,11 +89,11 @@
     "vitest": "^5.1.2"
   },
   "optionalDependencies": {
-    "@takazudo/mdx-formatter-darwin-arm64": "workspace:2.0.0",
-    "@takazudo/mdx-formatter-darwin-x64": "workspace:2.0.0",
-    "@takazudo/mdx-formatter-linux-arm64-gnu": "workspace:2.0.0",
-    "@takazudo/mdx-formatter-linux-x64-gnu": "workspace:2.0.0",
-    "@takazudo/mdx-formatter-win32-x64-msvc": "workspace:2.0.0"
+    "@takazudo/mdx-formatter-darwin-arm64": "workspace:2.0.1",
+    "@takazudo/mdx-formatter-darwin-x64": "workspace:2.0.1",
+    "@takazudo/mdx-formatter-linux-arm64-gnu": "workspace:2.0.1",
+    "@takazudo/mdx-formatter-linux-x64-gnu": "workspace:2.0.1",
+    "@takazudo/mdx-formatter-win32-x64-msvc": "workspace:2.0.1"
   },
   "engines": {
     "node": ">=22.12.0"

@@ -1,6 +1,6 @@
 {
   "name": "@takazudo/mdx-formatter-wasm",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "WASM build of mdx-formatter for browsers",
   "type": "module",
   "main": "mdx_formatter_wasm.js",
