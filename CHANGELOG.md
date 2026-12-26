@@ -6,6 +6,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Dated release entries mirror the per-version pages under
 `doc/src/content/docs/changelog/`.
 
+## [2.0.1] — 2026-12-26
+
+### Changed
+
+- Update the runtime dependency `glob` to `^15.0.15`.
+
+### Other Changes
+
+- **Docs site** — zfb 10.2.0 and zudo-doc 19.3.1.
+
 ## [2.0.0] — 2026-12-24
 
 ### Breaking
