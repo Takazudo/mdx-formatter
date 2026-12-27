@@ -2,7 +2,7 @@ name: PR Preview Deploy
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, develop]
 
 concurrency:
   group: pr-preview-${{ github.event.pull_request.number }}
@@ -10,7 +10,6 @@ concurrency:
 
 permissions:
   contents: read
-  pull-requests: write
 
 jobs:
   build:
@@ -37,6 +36,10 @@ jobs:
           retention-days: 1
 
   deploy:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: read
+      pull-requests: write
     name: Deploy Workers Preview
     needs: build
     runs-on: ubuntu-latest
@@ -44,6 +47,9 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
 
       - name: Download build artifacts
         uses: actions/download-artifact@v8

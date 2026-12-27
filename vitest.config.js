@@ -4,6 +4,11 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'node',
-    exclude: [...configDefaults.exclude, 'worktrees/**', 'doc/**'],
+    exclude: [
+      ...configDefaults.exclude,
+      'worktrees/**',
+      'doc/**',
+      'scripts/agent-workflows/contract.test.mjs',
+    ],
   },
 });
