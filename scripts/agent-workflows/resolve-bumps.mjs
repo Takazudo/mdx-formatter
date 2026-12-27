@@ -176,7 +176,7 @@ export async function run(args, root = '.', lookup = registry) {
   }
   return report;
 }
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const report = await run(process.argv.slice(2));
   if (process.argv.includes('--json')) console.log(JSON.stringify(report));
   else {

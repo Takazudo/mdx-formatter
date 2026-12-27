@@ -83,5 +83,5 @@ export function check(root = '.', write = false) {
     }
   }
 }
-if (import.meta.url === pathToFileURL(process.argv[1]).href)
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
   check('.', process.argv.includes('--write'));

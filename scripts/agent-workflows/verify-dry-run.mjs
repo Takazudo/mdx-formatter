@@ -20,5 +20,5 @@ export function verify({ workflow_runs: runs }, { VERSION, SHA, GITHUB_SHA }) {
     'Run a successful matching coordinator dry run first',
   );
 }
-if (import.meta.url === pathToFileURL(process.argv[1]).href)
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
   verify(JSON.parse(readFileSync(0, 'utf8')), process.env);

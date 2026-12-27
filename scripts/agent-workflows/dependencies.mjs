@@ -46,5 +46,5 @@ export async function composite({
   for (const r of inv.roots) await applyReviewed(r, result);
   return { ...result, after: capture() };
 }
-if (import.meta.url === pathToFileURL(process.argv[1]).href)
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
   console.log(JSON.stringify(await composite()));
