@@ -43,14 +43,18 @@ export function remaining(round, evidence) {
     const action = round.targets.find((t) => t.name === name).action;
     assert.equal(record.sha, round.merge);
     if (action === 'skip') {
-      assert.equal(record.state, 'skipped');
+      assert.deepEqual(record, { name, sha: round.merge, state: 'skipped' });
       continue;
     }
     assert.equal(record.version, round.version);
     if (record.state === 'absent') {
-      assert.equal(record.attempt, 'never');
-      for (const key of ['metadata', 'integrity', 'provenance'])
-        assert(!Object.hasOwn(record, key));
+      assert.deepEqual(record, {
+        name,
+        sha: round.merge,
+        version: round.version,
+        state: 'absent',
+        attempt: 'never',
+      });
       pending.push({ name, step: name === 'site' ? 'verify deploy' : 'original run' });
     } else {
       assert.equal(record.state, 'verified');
@@ -58,7 +62,23 @@ export function remaining(round, evidence) {
       assert.equal(record.provenance, true);
       assert.equal(record.integrity, true);
       assert.equal(typeof record.metadata, 'boolean');
-      if (name !== 'site') partial = true;
+      assert.deepEqual(Object.keys(record).sort(), [
+        'attempt',
+        'integrity',
+        'metadata',
+        'name',
+        'provenance',
+        'sha',
+        'state',
+        'version',
+      ]);
+      if (name !== 'site') {
+        assert(
+          !pending.some((step) => step.step === 'original run'),
+          'Verified package after an unpublished predecessor',
+        );
+        partial = true;
+      }
       if (!record.metadata) pending.push({ name, step: 'metadata' });
     }
   }

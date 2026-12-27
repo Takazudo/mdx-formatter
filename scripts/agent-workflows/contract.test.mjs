@@ -9,6 +9,8 @@ import {
   mkdtempSync,
   rmSync,
   symlinkSync,
+  linkSync,
+  renameSync,
   readdirSync,
 } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -75,8 +77,25 @@ test('ordinary scoped guides and canonical adapters regenerate without HOME', (t
     assert.throws(() => check(root));
     put(p, original);
   }
-  put('.codex/skills/other/SKILL.md', "---\nname: 'l-release'\n---\n");
+  const alias = '.codex/skills/other/SKILL.md';
+  put(alias, '---\nname: unrelated\n---\n');
+  check(root);
+  for (const yaml of [
+    '"name": l-release',
+    'name: "l-\\u0072elease"',
+    '{name: l-release}',
+    'name: >-\n  l-release',
+    "name: 'l-release'",
+  ]) {
+    put(alias, '---\n' + yaml + '\n---\n');
+    assert.throws(() => check(root), yaml);
+  }
+  rmSync(join(root, alias));
+  const adapter = join(root, '.grok/skills/l-release/SKILL.md');
+  rmSync(adapter);
+  linkSync(join(root, '.claude/skills/l-release/SKILL.md'), adapter);
   assert.throws(() => check(root));
+  assert.throws(() => check(root, true));
 });
 
 test('site and package allowlists exclude internal procedures', () => {
@@ -366,4 +385,65 @@ test('coordinator gate requires successful dry run at same version, SHA and cont
       (s) => s.if === 'inputs.dry_run == false' && s.run.includes('verify-dry-run.mjs'),
     ),
   );
+});
+
+for (const swap of ['ancestor', 'hardlink', 'identical replacement'])
+  test('approved apply rejects ' + swap + ' during lookup', async (t) => {
+    const { root, put } = fixture(t);
+    const project = join(root, 'project');
+    const raw = JSON.stringify({ dependencies: { '@takazudo/a': '1.0.0' } });
+    put('project/pnpm-lock.yaml', '');
+    put('project/package.json', raw);
+    put('project/docs/site/package.json', raw);
+    put('outside/site/package.json', raw);
+    const leaf = join(project, 'docs/site/package.json');
+    const outside = join(root, 'outside/site/package.json');
+    const review = await run([], project, async () => registry);
+    await assert.rejects(
+      run(['--apply', '--review=' + review.digest], project, async () => {
+        if (swap === 'ancestor') {
+          renameSync(join(project, 'docs'), join(root, 'old'));
+          symlinkSync(join(root, 'outside'), join(project, 'docs'), 'dir');
+        } else {
+          renameSync(leaf, join(root, 'old'));
+          if (swap === 'hardlink') linkSync(outside, leaf);
+          else writeFileSync(leaf, raw);
+        }
+        return registry;
+      }),
+    );
+    for (const file of [leaf, outside, join(project, 'package.json')])
+      assert.equal(read(file), raw);
+  });
+
+test('a verified package cannot follow a gap in publication order', () => {
+  for (let i = 1; i < publishOrder.length; i++) {
+    const { round, evidence } = candidate();
+    Object.assign(evidence.ledger[i], {
+      state: 'verified',
+      attempt: 'accepted',
+      provenance: true,
+      integrity: true,
+      metadata: true,
+    });
+    evidence.originalArtifactsVerified = true;
+    assert.throws(() => remaining(round, evidence));
+  }
+});
+test('skips reject stale attempts and conflicting evidence', () => {
+  const { round, evidence } = candidate();
+  for (const r of [round, evidence.approved, evidence.current]) r.targets.at(-1).action = 'skip';
+  const skipped = { name: 'site', state: 'skipped', sha: round.merge };
+  evidence.ledger.splice(-1, 1, skipped);
+  assert.equal(remaining(round, evidence).length, publishOrder.length);
+  for (const stale of [
+    { attempt: 'failed' },
+    { version: '1.0.0' },
+    { provenance: false },
+    { integrity: false },
+    { metadata: true },
+  ]) {
+    evidence.ledger.splice(-1, 1, { ...skipped, ...stale });
+    assert.throws(() => remaining(round, evidence));
+  }
 });

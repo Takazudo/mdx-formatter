@@ -1,5 +1,15 @@
-import { readdirSync, readFileSync, writeFileSync, lstatSync } from 'node:fs';
-import { join } from 'node:path';
+import {
+  readdirSync,
+  readFileSync,
+  writeSync,
+  lstatSync,
+  openSync,
+  closeSync,
+  fstatSync,
+  ftruncateSync,
+  constants,
+} from 'node:fs';
+import { join, resolve as absolute, parse, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
@@ -148,6 +158,28 @@ export async function plan(inv, filters = ['all'], lookup = registry) {
     .digest('hex');
   return { roots: inv.roots, manual: inv.manual, rows, digest };
 }
+// Snapshot identities before registry I/O. Revalidate the whole path and the
+// opened descriptor, so a replacement with identical contents is still refused.
+function identity(file, descriptor) {
+  const path = absolute(file);
+  let dir = parse(path).root;
+  const parts = path.slice(dir.length).split(sep);
+  const ids = [];
+  for (const part of parts.slice(0, -1)) {
+    dir = join(dir, part);
+    const stat = lstatSync(dir, { bigint: true });
+    if (!stat.isDirectory()) throw Error('Unsafe directory ' + dir);
+    ids.push(stat.dev + ':' + stat.ino);
+  }
+  const leaf = lstatSync(path, { bigint: true });
+  if (!leaf.isFile() || leaf.nlink !== 1n) throw Error('Unsafe manifest ' + path);
+  if (descriptor !== undefined) {
+    const opened = fstatSync(descriptor, { bigint: true });
+    if (opened.dev !== leaf.dev || opened.ino !== leaf.ino || opened.nlink !== 1n)
+      throw Error('Changed ' + path);
+  }
+  return [...ids, leaf.dev + ':' + leaf.ino].join('/');
+}
 export async function run(args, root = '.', lookup = registry) {
   const filters = args.filter((a) => !a.startsWith('--'));
   for (const a of args)
@@ -158,8 +190,15 @@ export async function run(args, root = '.', lookup = registry) {
     )
       throw Error(a);
   const inv = inventory(root);
+  const apply = args.includes('--apply') && !args.includes('--dry-run');
+  const original = new Map();
+  if (apply)
+    for (const { path } of inv.manifests) {
+      const file = join(root, path);
+      original.set(file, identity(file));
+    }
   const report = await plan(inv, filters.length ? filters : ['all'], lookup);
-  if (args.includes('--apply') && !args.includes('--dry-run')) {
+  if (apply) {
     if (!args.includes('--review=' + report.digest) || report.rows.some((r) => r.hold))
       throw Error('Review required');
     const writes = [];
@@ -167,12 +206,31 @@ export async function run(args, root = '.', lookup = registry) {
       const edits = report.rows.filter((r) => r.path === path && r.next && r.next !== r.spec);
       if (!edits.length) continue;
       const file = join(root, path);
-      if (!lstatSync(file).isFile() || readFileSync(file, 'utf8') !== raw)
+      if (identity(file) !== original.get(file) || readFileSync(file, 'utf8') !== raw)
         throw Error('Changed ' + file);
       for (const { key, name, next } of edits) data[key][name] = next;
-      writes.push([file, JSON.stringify(data, null, raw.match(/\n([ \t]+)"/)?.[1] ?? 2) + '\n']);
+      writes.push([
+        file,
+        raw,
+        JSON.stringify(data, null, raw.match(/\n([ \t]+)"/)?.[1] ?? 2) + '\n',
+      ]);
     }
-    for (const [file, text] of writes) writeFileSync(file, text);
+    for (const [file, raw, text] of writes) {
+      const fd = openSync(file, constants.O_RDWR | constants.O_NOFOLLOW);
+      try {
+        if (readFileSync(fd, 'utf8') !== raw || identity(file, fd) !== original.get(file))
+          throw Error('Changed ' + file);
+        const bytes = Buffer.from(text);
+        for (let offset = 0; offset < bytes.length;) {
+          const n = writeSync(fd, bytes, offset, bytes.length - offset, offset);
+          if (!n) throw Error('Incomplete write ' + file);
+          offset += n;
+        }
+        ftruncateSync(fd, bytes.length);
+      } finally {
+        closeSync(fd);
+      }
+    }
   }
   return report;
 }

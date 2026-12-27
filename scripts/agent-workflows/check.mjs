@@ -10,6 +10,42 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
 
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+let yaml;
+try {
+  yaml = require('js-yaml');
+} catch (error) {
+  if (error.code !== 'MODULE_NOT_FOUND') throw error;
+}
+
+function declaredName(text) {
+  const header = text.match(/^\uFEFF?---[ \t]*\r?\n([\s\S]*?)^---[ \t]*\r?$/m)?.[1];
+  assert(header, 'Missing skill frontmatter');
+  if (yaml) {
+    const name = yaml.load(header)?.name;
+    assert(typeof name === 'string' && name.trim(), 'Missing skill name');
+    return name.trim();
+  }
+  // Before frozen install accept only the simple project format. Complex
+  // registrations require the repository parser, never a guessed name.
+  const fields = header
+    .trimEnd()
+    .split(/\r?\n/)
+    .filter((line) => !line.startsWith(' '));
+  assert(
+    fields.every((line) => /^[a-z-]+:/.test(line)) &&
+      fields.filter((line) => line.startsWith('name:')).length === 1,
+  );
+  const name = fields[0].match(/^name: ([a-z0-9-]+)$/)?.[1];
+  assert(name, 'Install pinned dependencies to check complex frontmatter');
+  return name;
+}
+
+function ordinary(target) {
+  const stat = lstatSync(target);
+  assert(stat.isFile() && stat.nlink === 1, target);
+}
 export const names = [
   'l-release',
   'l-release-audit',
@@ -29,11 +65,11 @@ export function check(root = '.', write = false) {
     }
     const target = join(root, path);
     if (content && write) {
-      if (existsSync(target)) assert(lstatSync(target).isFile(), target);
+      if (existsSync(target)) ordinary(target);
       else writeFileSync(target, content, { flag: 'wx' });
       if (readFileSync(target, 'utf8') !== content) writeFileSync(target, content);
     }
-    assert(lstatSync(target).isFile(), target);
+    ordinary(target);
     const text = readFileSync(target, 'utf8');
     if (content) assert.equal(text, content, target);
     return text;
@@ -75,9 +111,7 @@ export function check(root = '.', write = false) {
     for (const folder of readdirSync(base)) {
       const entry = join(base, folder, 'SKILL.md');
       if (!existsSync(entry)) continue;
-      const declared = readFileSync(entry, 'utf8')
-        .split(/^---\s*$/m)[1]
-        ?.match(/^name:\s*['"]?([^'"\s#]+)/m)?.[1];
+      const declared = declaredName(readFileSync(entry, 'utf8'));
       if ([...names, alias].includes(declared))
         assert(client !== '.codex' && declared === folder, entry);
     }
