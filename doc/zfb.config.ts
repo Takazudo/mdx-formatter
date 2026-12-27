@@ -43,9 +43,16 @@ export default defineConfig({
     docSources: [
       {
         id: "claude",
-        preset: "claude-code",
-        root: "../.claude",
-        scanRoot: "..",
+        title: "Claude Code",
+        mappings: [
+          {
+            id: "skills",
+            root: "../.claude/skills",
+            include: ["l-b4push/SKILL.md", "l-design-system/SKILL.md"],
+            to: "skills",
+            format: "skill",
+          },
+        ],
       },
     ],
     defaultLocaleOnlyPrefixes: ["/docs/claude/"],

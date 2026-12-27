@@ -79,6 +79,16 @@ jobs:
           SHA: ${{ inputs.sha }}
         run: node scripts/release/tags-cli.mjs coordinate-gate --version "$VERSION" --sha "$SHA"
 
+      - name: Require successful dry run for this candidate and control commit
+        if: inputs.dry_run == false
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          SHA: ${{ inputs.sha }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release-coordinator.yml/runs?branch=main&event=workflow_dispatch&head_sha=$GITHUB_SHA&per_page=100" |
+            node scripts/agent-workflows/verify-dry-run.mjs
+
   tag:
     needs: gate
     if: inputs.dry_run == false

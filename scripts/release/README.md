@@ -2,16 +2,18 @@
 
 Seven packages share one version: `@takazudo/mdx-formatter`, its five platform packages and `@takazudo/mdx-formatter-wasm`, the browser build, which users install directly and which is never a dependency of the root. `package-list.mjs` is the one list that the scripts read. All of them publish from `.github/workflows/release.yml` through npm trusted publishing (GitHub OIDC). No npm token is used anywhere: the publish and repair jobs refuse `NPM_TOKEN`, `NODE_AUTH_TOKEN` and npmrc tokens instead of falling back to them.
 
-`/l-make-release` is the entry point for Claude Code and Codex, locally and in the cloud. `.codex/skills/l-make-release` is a link to the same file.
+Use `l-release` in .agents/skills (legacy alias `l-make-release`). Run `l-release-audit` before and after edits and `l-release-recover` for interrupted work. Claude and Grok adapters forward all arguments.
+
+After cutover use develop for daily and sync PRs. Freeze develop, branch from current main and merge the frozen commit with history. Audit the combined diff and release only affected targets. Site-only updates end after a verified Production Deploy and changed-route smoke. Internal changes can skip package publishing. Sync accepted main into current develop by reviewed PR after delivery.
 
 Stable versions only. Every release publishes under `latest` and then moves `next` to the same version on every package; `next` is never deleted.
 
 ## Normal path (Claude Code Cloud, Codex Cloud or anywhere without tag rights)
 
-1. **Release PR.** Bump with `/l-make-release` (version, `pnpm sync:napi-versions`, lockfile, changelog page) on a branch, open a PR, let CI pass, and merge it to `main`.
+1. **Release PR.** Bump with `/l-release` (version, `pnpm sync:napi-versions`, lockfile, changelog page) on a branch, open a PR, let CI pass, and merge it to `main`.
 2. **Freeze the candidate.** Wait for `ci.yml`'s push run on `main` to be green for the merge commit. That full 40-character SHA is the candidate. Do not swap it later for a newer `main`.
 3. **Coordinator dry run.** Dispatch `release-coordinator.yml` on `main` with `version`, `sha` and `dry_run=true` (the default). It only reads: version and package lockstep at the SHA, lockfile and changelog, SHA on `main`, CI for exactly that SHA, tag absent or identical, npm readable and not regressed. Read its summary and warnings.
-4. **Production start (explicit).** A person confirms, then the same inputs are sent with `dry_run=false`. The coordinator creates `v<version>` at the SHA with the run's `GITHUB_TOKEN` and dispatches `release.yml` at that tag. A green coordinator only means the tag exists and one `release.yml` run was started or found.
+4. **Production start (explicit).** A person confirms, then the same inputs are sent with `dry_run=false`. The gate requires a successful matching dry run among the latest 100 main coordinator runs at the same control commit. If main advanced, repeat the dry run with the original candidate SHA before proceeding. The coordinator creates `v<version>` at the SHA with the run's `GITHUB_TOKEN` and dispatches `release.yml` at that tag. A green coordinator only means the tag exists and one `release.yml` run was started or found.
 5. **Confirm the release.** The `release.yml` run must be green. Its `finalize` job prints a table for every package: exact version, integrity, provenance run, trusted publisher, `latest` and `next`. It then creates (or confirms) the GitHub Release. Check also:
 
    ```bash
@@ -55,6 +57,8 @@ Publication, dist-tag synchronization and the GitHub Release are recorded separa
 
 ## Resume and partial failure
 
+First follow l-release-recover. Reconcile every package, site and metadata result before retry. Require positive evidence that any absent version was never attempted. Uncertain attempts, missing artifacts and mismatched provenance block another run. For verified uploads complete only missing metadata. Limit transient retries to two per unchanged SHA.
+
 - Registry reads are fail-closed: network errors, 401/403/404/429/5xx and malformed JSON are "unknown" and stop the job (CLI exit 3). Only a readable package document that lacks the version counts as "not published".
 - An existing version is accepted only when its integrity equals this run's packed tarball. Different bytes stop the run. A version is never republished.
 - **Resume a failed run with "Re-run failed jobs" on that same run**, or send the coordinator again: after a partial publish it re-runs the failed jobs of the original run so the same packed tarballs are used. A fresh run rebuilds the natives and will stop if npm already holds other bytes.
@@ -85,10 +89,10 @@ After a real OIDC release has succeeded, the owner may switch Settings → Publi
 
 A trusted publisher can only be added to a package that exists, so the owner first reserves the name on npm, once:
 
-1. Add the package to `package-list.mjs` and to everything that `CLAUDE.md` names beside it, and merge a version bump that is ready for release.
+1. Add the package to `package-list.mjs` and to everything that `AGENTS.md` names beside it, and merge a version bump that is ready for release.
 2. The owner publishes version `0.0.1` with the dist-tag `latest` from their own machine, with an npm login and two-factor authentication. It holds only `package.json` (name, version, description, license, repository) and a README that says that the name is reserved. It holds no binary, so it can never be mistaken for a release.
 3. The owner adds the release publisher from the table above.
-4. Release with `/l-make-release` within two days, before the publisher expires. This replaces the reservation under `latest` and adds `next`.
+4. Release with `/l-release` within two days, before the publisher expires. This replaces the reservation under `latest` and adds `next`.
 
 This is the only npm publish outside `release.yml`. Agents never do it on their own, and an existing package never needs it.
 
@@ -98,7 +102,7 @@ Until step 2 is done, the gate stops with "HTTP 404" for the package: a missing 
 
 `repair-tags.yml` restores `latest` to a stable version on the five packages of that time (the September 2026 incident). It has its own list, `repairPackages` in `tags.mjs`; do not add newer packages to it. It never publishes, never changes `next` and is dry-run by default. For a partial current release, resume `release.yml` instead.
 
-1. The `plan` job refuses while any `release.yml` run is queued or running, validates that the target is the newest stable on all of them and prints the plan. Dispatch: Actions → _Repair npm latest tags_, `stable_version`, `dry_run=true`.
+1. The `plan` job refuses while any `release.yml` run is queued or running, validates that the target is the newest stable on all of them and prints the plan. Dispatch: Actions → _Repair npm latest tags_ on main, `stable_version`, `dry_run=true`.
 2. Save the five `npm view <package> dist-tags --json` results as the rollback record.
 3. Dispatch again with `dry_run=false`. The `apply` job (OIDC, `npm dist-tag` only) re-checks for active releases and re-reads every package before each write. A partial failure lists the updated packages; rerunning skips them.
 

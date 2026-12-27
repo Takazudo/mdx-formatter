@@ -856,7 +856,7 @@ The user has new information and wants to add or update documentation in this re
    Keeping the structure is a valid result; do not decide by page count.
    If no existing page serves the role, create a new \`.mdx\` file in the
    subdirectory chosen above.
-4. **Write the content**: Follow the doc-authoring rules in this project's CLAUDE.md (\`$MAIN_PROJECT_DIR/CLAUDE.md\`):
+4. **Write the content**: Follow the doc-authoring rules in this project's AGENTS.md (\`$MAIN_PROJECT_DIR/AGENTS.md\`):
    - Required frontmatter: \`title\` (string). Always set \`sidebar_position\`.
      Optional: \`description\`, \`sidebar_label\`, \`tags\`, etc.
    - Do NOT use \`# h1\` in content — the frontmatter \`title\` renders as h1.
