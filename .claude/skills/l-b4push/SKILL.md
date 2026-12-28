@@ -22,7 +22,9 @@ Run `pnpm b4push` from the project root. This executes `scripts/run-b4push.sh` a
 6. Doc quality checks - TypeScript + ESLint + Prettier
 7. Doc site build - Production build with zfb
 
-The native formatter build, doc WASM build, and doc site build use the machine-wide heavy guard. Type checks, lint, formatting, and Vitest suites run without queueing.
+The native formatter build, doc WASM build, and doc site build run directly in CI or when no local guard is configured or discovered. An isolated checkout needs no queue installation. Keep host resource limits and supervision in place.
+
+Outside CI, b4push uses a nonempty `HEAVY_GUARD` path or the first executable `scripts/heavy-guard.sh` under `~/.claude` or `~/.codex`. A broken explicit path fails the build. Type checks, lint, formatting, and Vitest suites run without queueing.
 
 The unit tests run only after the native build succeeds. Doc checks and the doc site build run only after the playground WASM build succeeds, so stale artifacts are never used when preparation fails.
 
@@ -35,7 +37,7 @@ The unit tests run only after the native build succeeds. Doc checks and the doc 
 3. Re-run `pnpm b4push` to confirm all checks pass
 4. Report the final status
 
-Do not wrap the entire `pnpm b4push` command in another heavy guard. Its resource-intensive build steps enter the machine-wide queue individually and print a `heavy-guard: verdict=PASS|FAIL|ENV_SUSPECT` line.
+Do not wrap the entire `pnpm b4push` command in another heavy guard. When present, the guard queues each build separately and prints a `heavy-guard: verdict=PASS|FAIL|ENV_SUSPECT` line.
 
-- Exit 75 = the queue timed out and the guarded step never ran. b4push reports it as not run and returns 75 when no other check failed; do not retry it unguarded.
+- The runner treats status 75 from any of those three builds as a queue timeout even for a direct build. Check the logs before attributing it to the queue. b4push reports it as not run and returns 75 when no other check failed. Do not retry a queued step unguarded.
 - `ENV_SUSPECT` → rerun once. Still red with no assertion / type / lint error → defer that step to CI under a `deferred-verification` issue and report it as deferred, never as passed
