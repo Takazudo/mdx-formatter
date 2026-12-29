@@ -15,6 +15,15 @@ function FormatterPlaygroundIsland() {
 }
 
 export const chromeBindings = defineChromeBindings({
+  sidebarsConfig: {
+    overview: { items: [], scopeRoot: "configured" },
+    playground: { items: [], scopeRoot: "configured" },
+    formatting: { items: [], scopeRoot: "configured" },
+    options: { items: [], scopeRoot: "configured" },
+    architecture: { items: [], scopeRoot: "configured" },
+    changelog: { items: [], scopeRoot: "configured" },
+    claude: { items: [], scopeRoot: "configured" },
+  },
   mdxExtras: {
     FormatterPlayground: FormatterPlaygroundIsland,
   },
